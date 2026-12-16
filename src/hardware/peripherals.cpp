@@ -39,6 +39,7 @@
 #include "freertos/task.h"
 #include "hardware/rtc_time.h"
 #include "hardware/sensor_mailbox.h"
+#include "hardware/worker_wait.h"
 #include "input/touch.h"
 #include <algorithm>
 #include <array>
@@ -609,11 +610,8 @@ void workerRun(void *) {
         metricsCache = workerMetrics;
         portEXIT_CRITICAL(&mailboxLock);
         wakeTarget = next;
-        TickType_t ticks = portMAX_DELAY;
-        if (next != UINT64_MAX)
-            ticks = TickType_t(std::max<uint64_t>(1,
-                std::min<uint64_t>((next > now() ? next - now() : 0) / portTICK_PERIOD_MS + 1,
-                    portMAX_DELAY - 1)));
+        const auto ticks = TickType_t(
+            flint::hardware::workerWaitTicks(next, portTICK_PERIOD_MS, portMAX_DELAY, now));
         uint32_t reason{};
         xTaskNotifyWait(0, UINT32_MAX, &reason, ticks);
         workerMetrics.notifications += reason != 0;

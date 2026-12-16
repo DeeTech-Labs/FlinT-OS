@@ -33,8 +33,9 @@ backoff1/2/4s; затем новый explicit refresh разрешает сле�
 
 ADC имеет системный cache30s. `power` поддерживает `voltage_mv`, `age_ms`, `measured_at_ms`,
 `status`; failed или voltage старше90s недоступно. RTC cache UTC экстраполируется от
-монотонной метки без I2C в Core. Запись asynchronous: один pending request, token,
-завершение после write/readback. STOP/неверный BCD отклоняются.
+монотонной метки без I2C в Core. Асинхронная запись использует один ожидающий запрос и токен.
+Проверенное чтение обновляет UTC-кэш до того, как Core узнает о завершении записи.
+STOP/неверный BCD отклоняются.
 
 PWM остаётся Core-owned. Beep ограничен5s непрерывно, минимум100ms между командами,
 паузой не короче предыдущего burst и mute (defaultfalse, хранит Core). Повторы не продлевают

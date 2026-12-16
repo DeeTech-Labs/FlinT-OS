@@ -6,6 +6,7 @@
 #include "i2c.h"
 #endif
 #if FLINT_HAS_RTC
+#include "hardware/rtc_cycle.h"
 #include "modules/pcf85063/pcf85063.h"
 #endif
 #if FLINT_HAS_IMU
@@ -335,35 +336,25 @@ void workerRun(void *) {
         (void)requestedRtc;
         (void)rtcWriteTicket;
 #if FLINT_HAS_RTC
-        if (setRtc) {
-            auto error = rtc.set(requestedRtc);
-            std::tm verified{};
-            if (error == ESP_OK)
-                error = rtc.read(verified);
-            if (error == ESP_OK &&
-                (flint::hardware::rtcToEpoch(verified) <
-                        flint::hardware::rtcToEpoch(requestedRtc) ||
-                    flint::hardware::rtcToEpoch(verified) >
-                        flint::hardware::rtcToEpoch(requestedRtc) + 1))
-                error = ESP_ERR_INVALID_RESPONSE;
+        const auto rtcCycle = flint::hardware::serviceRtc(
+            rtc, at, rtcNext, setRtc ? &requestedRtc : nullptr, now);
+        rtcNext = rtcCycle.next;
+        if (setRtc || rtcCycle.read) {
             portENTER_CRITICAL(&mailboxLock);
-            rtcWriteStatus = error;
-            rtcCompleted = rtcWriteTicket;
-            rtcWriting = false;
+            if (rtcCycle.read) {
+                rtcCache = rtcCycle.sample;
+                rtcStatus = rtcCycle.readStatus;
+                rtcAt = rtcCycle.sampledAt;
+            }
+            if (setRtc) {
+                rtcWriteStatus = rtcCycle.writeStatus;
+                rtcCompleted = rtcWriteTicket;
+                rtcWriting = false;
+            }
             portEXIT_CRITICAL(&mailboxLock);
+        }
+        if (setRtc)
             coreWake(CoreWakeWork);
-            rtcNext = 0;
-        }
-        if (at >= rtcNext) {
-            std::tm value{};
-            const auto error = rtc.read(value);
-            portENTER_CRITICAL(&mailboxLock);
-            rtcCache = value;
-            rtcStatus = error;
-            rtcAt = now();
-            portEXIT_CRITICAL(&mailboxLock);
-            rtcNext = at + 30000;
-        }
         next = std::min(next, rtcNext);
 #endif
 #if FLINT_HAS_BATTERY

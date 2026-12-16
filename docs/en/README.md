@@ -1,14 +1,21 @@
 <p align="center">
-  <img src="../../resources/docs/readme-hero.en.svg" alt="An amber clock face on the FlinT OS banner" width="960">
+  <img src="../../resources/docs/flint-os-board.svg" alt="FlinT OS: amber Spark schematic with Ignite, Core and ESP32-S3 layers" width="1200">
+</p>
+
+<p align="center">
+  <a href="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml"><img src="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml/badge.svg?branch=main" alt="Platform and S3 CI status" height="30"></a>
+  <a href="hardware/spark-s3-supermini.md"><img src="../../resources/docs/badges/spark.svg" alt="Spark board profile for ESP32-S3" height="30"></a>
+  <a href="#documentation-index"><img src="../../resources/docs/badges/docs.svg" alt="FlinT OS documentation index" height="30"></a>
+  <a href="../../LICENSE"><img src="../../resources/docs/badges/license.svg" alt="PolyForm Noncommercial 1.0.0 license" height="30"></a>
 </p>
 
 # FlinT OS
 
 Firmware for **FlinT Spark** on ESP32-S3: install watch faces, apps, and themes without reflashing.
 
-**Alpha** · **ESP32-S3** · [PolyForm Noncommercial 1.0.0](../../LICENSE)
+**Status: alpha.**
 
-[Quick start](#quick-start) · [Flashing](#flashing) · [Documentation](#documentation) · [Русский](../../README.md)
+[Build](#quick-start) · [Flash](#flashing) · [Develop](#project-layout-and-testing) · [Русский](../../README.md)
 
 ## What it is
 

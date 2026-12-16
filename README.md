@@ -1,14 +1,21 @@
 <p align="center">
-  <img src="resources/docs/readme-hero.svg" alt="Янтарный циферблат на обложке FlinT OS" width="960">
+  <img src="resources/docs/flint-os-board.svg" alt="FlinT OS: янтарная схема Spark со слоями Ignite, Core и ESP32-S3" width="1200">
+</p>
+
+<p align="center">
+  <a href="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml"><img src="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml/badge.svg?branch=main" alt="Статус CI: Platform and S3" height="30"></a>
+  <a href="docs/ru/hardware/spark-s3-supermini.md"><img src="resources/docs/badges/spark.svg" alt="Профиль Spark на ESP32-S3" height="30"></a>
+  <a href="docs/ru/README.md"><img src="resources/docs/badges/docs.svg" alt="Документация FlinT OS" height="30"></a>
+  <a href="LICENSE"><img src="resources/docs/badges/license.svg" alt="Лицензия PolyForm Noncommercial 1.0.0" height="30"></a>
 </p>
 
 # FlinT OS
 
 Прошивка для **FlinT Spark** на ESP32-S3: циферблаты, приложения и темы устанавливаются без перепрошивки.
 
-**Alpha** · **ESP32-S3** · [PolyForm Noncommercial 1.0.0](LICENSE)
+**Статус: alpha.**
 
-[Быстрый старт](#быстрый-старт) · [Прошивка](#прошивка) · [Документация](#документация) · [English](docs/en/README.md)
+[Собрать](#быстрый-старт) · [Прошить](#прошивка) · [Разрабатывать](#структура-и-проверка) · [English](docs/en/README.md)
 
 ## Возможности
 

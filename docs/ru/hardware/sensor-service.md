@@ -50,7 +50,7 @@ raw CST816 transactions выполняет отдельный драйвер.
 
 ## Сборка и перенос
 
-Нужны ESP-IDF6.1, ESP32-S3 и IgniteSDK ContractRevision0x20261115. SDK закреплён commit `ee55ca1` в `platform/`; configure отклоняет несовместимый SDK.
+Нужны ESP-IDF6.1, ESP32-S3 и IgniteSDK ContractRevision0x20261115. SDK закреплён commit `1e3f6d5` в `platform/`; configure отклоняет несовместимый SDK.
 Пакеты необходимо пересобрать под несовместимую revision. Partition layout не меняется,
 storage не форматируется: `/storage/packages/settings.bin` и `grants.bin` сохраняются.
 Старые grants не дают новые sensor permissions автоматически: запросы проверяет Core.
@@ -69,7 +69,7 @@ power loss при settings/grants/RTC writes и безопасное выклю�
 
 ## SDK revision
 
-SDK датчиков закреплён commit `ee55ca1` в `platform/`. Обычная сборка использует этот submodule; внешний `FLINT_PLATFORM_DIR` нужен только при намеренной разработке нового SDK.
+SDK датчиков закреплён commit `1e3f6d5` в `platform/`. Обычная сборка использует этот submodule; внешний `FLINT_PLATFORM_DIR` нужен только при намеренной разработке нового SDK.
 
 
 ## Фоновые service VM: модельная политика

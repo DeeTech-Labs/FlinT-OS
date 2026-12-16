@@ -9,7 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
-- Pin IgniteSDK `ee55ca1` for fairer background scheduling, bounded service memory and text updates, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
+- Pin IgniteSDK `1e3f6d5` for fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
 - Avoid scheduling another Core pass when a USB reply or event finishes and no buffered request remains; partial writes and pending requests still make progress.
 - Release USB parser and outgoing frame storage when a physical session closes, rather than retaining unused frame buffers between connections.
 - Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.

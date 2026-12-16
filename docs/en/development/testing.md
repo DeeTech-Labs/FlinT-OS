@@ -2,7 +2,7 @@
 
 # Change validation
 
-Normal builds use pinned platform/ee55ca1 with contract0x20261115/FLM3; sibling overrides are explicit. [Integration status](sdk-integration.md).
+Normal builds use pinned platform/1e3f6d5 with contract0x20261115/FLM3; sibling overrides are explicit. [Integration status](sdk-integration.md).
 
 
 Run from the repository root in a configured C++/Python environment. OS host tests and the pinned SDK use separate build directories.

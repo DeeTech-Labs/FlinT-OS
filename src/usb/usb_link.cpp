@@ -11,9 +11,13 @@
 #include "esp_freertos_hooks.h"
 
 namespace {
+constexpr auto ReconnectAttempts = 3u;
+constexpr uint64_t ReconnectDelayMs = 100;
 TaskHandle_t owner{};
 bool ready{};
 bool driverReady{};
+unsigned reconnectAtMstemptsLeft{};
+uint64_t reconnectAtMs = UINT64_MAX;
 portMUX_TYPE connectionLock = portMUX_INITIALIZER_UNLOCKED;
 bool connected{};
 uint32_t connectionGeneration{}, sofGlitches{};
@@ -129,13 +133,26 @@ void usbLinkMaintain() {
             initError = usb_serial_jtag_driver_uninstall();
             driverReady = false;
         }
+        reconnectAtMstemptsLeft = link.connected ? ReconnectAttempts : 0;
+        reconnectAtMs = link.connected ? 0 : UINT64_MAX;
         if (!link.connected)
             ++disconnects;
-        else
-            installDriver();
     }
-    if (!link.connected || !driverReady)
+    if (!link.connected)
         return;
+    if (!driverReady) {
+        if (reconnectAtMs == UINT64_MAX || uint64_t(esp_timer_get_time() / 1000) < reconnectAtMs)
+            return;
+        --reconnectAtMstemptsLeft;
+        reconnectAtMs = UINT64_MAX;
+        if (!installDriver()) {
+            // Another task can temporarily consume or fragment the heap while USB is
+            // unplugged. Retry only that recoverable error, not permanent driver errors.
+            if (initError == ESP_ERR_NO_MEM && reconnectAtMstemptsLeft)
+                reconnectAtMs = uint64_t(esp_timer_get_time() / 1000) + ReconnectDelayMs;
+            return;
+        }
+    }
     // At most one request and 256 RX/TX bytes per pass. A partial TX frame owns
     // the channel until complete; no event or response can interleave its bytes.
     if (tx.empty()) {
@@ -207,7 +224,11 @@ void usbLinkDiagnostics(flint::Values &values) {
     values["usb_init_error"] = std::to_string(initError);
 }
 uint64_t usbLinkNextWake() {
-    if (!ready || !driverReady || !connectionState().connected || !tx.empty())
+    if (!ready || !connectionState().connected)
+        return UINT64_MAX;
+    if (!driverReady)
+        return reconnectAtMs;
+    if (!tx.empty())
         return UINT64_MAX;
     return coreReplyReady(session) ? 0 : coreCompanionNextWake(session);
 }

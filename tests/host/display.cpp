@@ -218,10 +218,48 @@ void displayTests() {
     CHECK(s.transfers.empty() && s.gram == recoveryPixels);
     s.failAllocation = false;
     s.noPsram = false;
+    clearTransfers();
     displayBegin();
+    const int enableTransfer = s.attempts; // The panel is initialized; DISPON follows the fill.
+    CHECK(hasCommand(0x29));
     clearTransfers();
     displayScene(core, scene);
     CHECK(s.pixelBytes == 280 * 240 * 2);
+    const int deferredEnable = s.attempts + 1; // Full scene followed by DISPON.
+
+    // A transient window, row or DISPON failure must not disable rendering for this boot.
+    core.paint(scene, canvas);
+    for (const int failure : {1, 6, enableTransfer}) {
+        clearTransfers();
+        s.failTransfer = failure;
+        displayBegin();
+        CHECK(!hasCommand(0x29));
+        if (failure == enableTransfer) {
+            // A second failed DISPON must not cache the still invisible scene.
+            clearTransfers();
+            s.failTransfer = deferredEnable;
+            displayScene(core, scene);
+            CHECK(s.attempts == deferredEnable && !hasCommand(0x29));
+        }
+        s.failTransfer = 0;
+        clearTransfers();
+        displayScene(core, scene);
+        CHECK(s.pixelBytes == 280 * 240 * 2 && s.gram == expected);
+        CHECK(!s.transfers.back().data && s.transfers.back().bytes == std::vector<uint8_t>{0x29});
+        clearTransfers();
+        displayScene(core, scene);
+        CHECK(s.transfers.empty());
+    }
+
+    // Recovery can be the first complete frame, even without a framebuffer.
+    clearTransfers();
+    s.failAllocation = true;
+    s.failTransfer = 6;
+    displayBegin();
+    CHECK(s.gram == recoveryPixels && hasCommand(0x29));
+    s.failAllocation = false;
+    s.failTransfer = 0;
+    displayBegin();
 
     // Exercise both union members repeatedly with a full scene payload. The
     // cached scene must survive unchanged frames and be rebuilt after DMA/recovery.

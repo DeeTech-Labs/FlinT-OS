@@ -36,6 +36,7 @@ static_assert(std::is_trivially_copyable_v<FlintRender::Scene>);
 static_assert(sizeof(DisplayScratch) == sizeof(FlintRender::Scene));
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
+bool displayEnabled = false;
 uint64_t frames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
 uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
 
@@ -55,6 +56,14 @@ bool check(esp_err_t error) {
     ++errors;
     havePrevious = false;
     return false;
+}
+
+// Controller initialization and the first visible frame are separate milestones.
+// Only a complete background, scene or recovery frame can enable the display.
+bool enableAfterFrame() {
+    if (!displayEnabled)
+        displayEnabled = check(panel.displayOn());
+    return displayEnabled;
 }
 
 bool fillBackground() {
@@ -100,9 +109,12 @@ void recoveryTextRow(
 
 void displayBegin() {
     havePrevious = false;
+    displayEnabled = false;
     pixels.reset();
-    if (!check(panel.begin()) || !fillBackground() || !check(panel.displayOn()))
+    if (!check(panel.begin()))
         return;
+    if (fillBackground())
+        enableAfterFrame();
 #if FLINT_HAS_BACKLIGHT
     check(deviceBacklight(100));
 #endif
@@ -165,6 +177,8 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     totalSpiUs += spiUs;
     maxCopyUs = std::max(maxCopyUs, copyUs);
     maxSpiUs = std::max(maxSpiUs, spiUs);
+    if (!enableAfterFrame())
+        return;
     std::construct_at(&scratch.previous, scene);
     havePrevious = true;
 }
@@ -185,6 +199,7 @@ void displayRecovery(const char *message) {
         if (!check(panel.writePixels({dmaRow, Width})))
             return;
     }
+    enableAfterFrame();
 }
 
 void displayDiagnostics(flint::Values &values) {

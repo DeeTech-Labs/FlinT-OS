@@ -3,6 +3,7 @@
 #include "esp_freertos_hooks.h"
 #include "freertos/task.h"
 #include "usb/usb_link.h"
+#include <cinttypes>
 #include <cstdio>
 #include <deque>
 #include <stdexcept>
@@ -16,6 +17,8 @@ int64_t usbTestClock = 0;
 namespace {
 bool connected = true, backpressure = false;
 unsigned requests{}, disconnects{}, installs{}, uninstalls{}, wakes{};
+unsigned failedInstalls{};
+esp_err_t installFailure = ESP_ERR_NO_MEM;
 uint64_t sessionId{}, lastSession{};
 size_t rxCapacity{};
 std::deque<uint8_t> incoming;
@@ -43,6 +46,18 @@ void feed(const flint::Frame &frame) {
     if (callback)
         callback(USJ_SELECT_READ_NOTIF, &ignored);
 }
+void unplug() {
+    connected = false;
+    tickHook();
+    usbTestClock += 20000;
+    tickHook();
+    usbLinkMaintain();
+}
+void replug() {
+    connected = true;
+    tickHook();
+    usbLinkMaintain();
+}
 } // namespace
 TaskHandle_t xTaskGetCurrentTaskHandle() {
     return reinterpret_cast<void *>(1);
@@ -65,6 +80,10 @@ esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *config
     CHECK(config->tx_buffer_size == 2048);
     rxCapacity = config->rx_buffer_size;
     ++installs;
+    if (failedInstalls) {
+        --failedInstalls;
+        return installFailure;
+    }
     return ESP_OK;
 }
 esp_err_t usb_serial_jtag_driver_uninstall() {
@@ -263,6 +282,69 @@ int main() {
         parser.reset();
         parser.feed(outgoing, [&](flint::Frame frame) { frames.push_back(std::move(frame)); });
         CHECK(frames.size() == 2 && frames[0].id == 13 && frames[1].id == 14);
+
+        // If a transient shortage prevents driver allocation, a cable cycle is not required.
+        unplug();
+        failedInstalls = 1;
+        const auto beforeReconnect = installs;
+        replug();
+        CHECK(!callback && installs == beforeReconnect + 1);
+        const auto retry = usbLinkNextWake();
+        std::printf("USB reconnect after NO_MEM: next wake %" PRIu64 "\n", retry);
+        CHECK(retry == uint64_t(usbTestClock / 1000) + 100);
+        usbTestClock = int64_t(retry * 1000 - 1);
+        usbLinkMaintain();
+        CHECK(!callback && installs == beforeReconnect + 1);
+        ++usbTestClock;
+        usbLinkMaintain();
+        CHECK(callback && installs == beforeReconnect + 2 && usbLinkNextWake() == UINT64_MAX);
+        outgoing.clear();
+        feed({flint::Method::info, 15, false, {}});
+        for (unsigned i = 0; i < 4; ++i)
+            usbLinkMaintain();
+        frames.clear();
+        parser.reset();
+        parser.feed(outgoing, [&](flint::Frame frame) { frames.push_back(std::move(frame)); });
+        CHECK(frames.size() == 1 && frames[0].id == 15);
+
+        // Exhaust the reconnect budget, then ensure a new physical session resets it.
+        unplug();
+        failedInstalls = 3;
+        const auto beforeExhaustion = installs;
+        replug();
+        for (unsigned i = 0; i < 2; ++i) {
+            const auto next = usbLinkNextWake();
+            CHECK(next != UINT64_MAX);
+            usbTestClock = int64_t(next * 1000);
+            usbLinkMaintain();
+        }
+        CHECK(!callback && installs == beforeExhaustion + 3 && usbLinkNextWake() == UINT64_MAX);
+        usbTestClock += 1000000;
+        usbLinkMaintain();
+        CHECK(!callback && installs == beforeExhaustion + 3);
+        unplug();
+        replug();
+        CHECK(callback && installs == beforeExhaustion + 4);
+
+        // Unplugging before the next retry cancels the timer.
+        unplug();
+        failedInstalls = 1;
+        replug();
+        CHECK(usbLinkNextWake() != UINT64_MAX);
+        unplug();
+        const auto beforeCancelledRetry = installs;
+        usbTestClock += 1000000;
+        usbLinkMaintain();
+        CHECK(!callback && installs == beforeCancelledRetry && usbLinkNextWake() == UINT64_MAX);
+
+        // A permanent configuration error does not schedule repeated work.
+        installFailure = ESP_ERR_INVALID_ARG;
+        failedInstalls = 1;
+        replug();
+        CHECK(!callback && usbLinkNextWake() == UINT64_MAX);
+        flint::Values status;
+        usbLinkDiagnostics(status);
+        CHECK(status.at("usb_init_error") == std::to_string(ESP_ERR_INVALID_ARG));
         puts("USB bounded RX/TX, whole frames, backpressure, wakeups and disconnect: passed");
         return 0;
     } catch (const std::exception &error) {

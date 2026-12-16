@@ -57,6 +57,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Register the indication characteristic with the access callback required by NimBLE; without it GATT setup failed and the board did not advertise.
 - Initialize the security key-store callbacks and require encrypted subscription before protocol exchange.
 - Reserve a NimBLE key-store slot for pre-pairing capacity checks while keeping runtime bonding disabled.
+- Retry USB driver allocation on reconnect after temporary memory exhaustion, without requiring a second cable cycle. Stop after two retries or on a non-memory error.
 
 ## [0.2.0] - 2026-08-07
 

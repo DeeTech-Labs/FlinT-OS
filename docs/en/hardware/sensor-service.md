@@ -31,8 +31,8 @@ a new explicit refresh enables another cycle. Reading never renews sample timest
 
 Battery ADC uses a30s system cache. power keys: voltage_mv,age_ms,measured_at_ms,status;
 failed or older-than90s voltage is unavailable. RTC UTC cache extrapolates from monotonic
-time without Core-side I2C. One asynchronous pending write uses a token and completes
-after verified readback. Oscillator-stop and malformed BCD fail.
+time without Core-side I2C. One asynchronous pending write uses a token. Its verified readback
+updates the UTC cache before completion is visible to Core. Oscillator-stop and malformed BCD fail.
 
 PWM remains Core-owned. Beep limits:5s continuous,100ms between commands, quiet time at
 least the previous burst, mute defaultfalse persisted by Core. Repeated commands cannot

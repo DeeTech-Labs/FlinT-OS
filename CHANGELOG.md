@@ -51,6 +51,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Publish verified RTC time and write completion together, without reading the clock a second time after a successful verification.
 - Prevent the hardware worker from sleeping for the maximum timeout when preemption crosses a sensor deadline while computing its wait.
 - Let the next complete scene or recovery screen turn on an initialized ST7789 if the startup fill or display-on command failed, instead of leaving the screen blank until reboot.
 - Keep power hold asserted if worker creation fails, invalidate old touch acquisitions across app generations, and attempt ALS shutdown after cancellation/errors without exposing raw readings through ordinary diagnostics.

@@ -1,168 +1,73 @@
 <p align="center">
-  <img src="../../resources/docs/readme-hero.en.svg" alt="FlinT OS — The firmware behind your FlinT." width="1280"/>
+  <img src="../../resources/docs/readme-hero.en.svg" alt="An amber clock face on the FlinT OS banner" width="960">
 </p>
 
-<p align="center">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-PolyForm_NC-ff873e?style=flat-square&amp;labelColor=20242a" alt="PolyForm NC"/></a>
-  <img src="https://img.shields.io/badge/status-alpha-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="alpha"/>
-  <img src="https://img.shields.io/badge/stack-ESP32--S3-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="FIRMWARE / ESP32-S3"/>
-</p>
+# FlinT OS
 
-<p align="center">
-  <a href="#quick-start">Quick start</a> &nbsp; · &nbsp; <a href="#documentation">Documentation</a> &nbsp; · &nbsp; <a href="#license">License</a> &nbsp; · &nbsp; <a href="#contributors">Contributors</a>
-</p>
+Firmware for **FlinT Spark** on ESP32-S3: install watch faces, apps, and themes without reflashing.
 
-<p align="center">
-  <a href="../../README.md">Русская версия</a> &nbsp; / &nbsp;
-  <a href="https://flint.deetech.ru/">Website</a> &nbsp; / &nbsp;
-  <a href="https://github.com/DeeTech-Labs">DeeTech Labs</a>
-</p>
+**Alpha** · **ESP32-S3** · [PolyForm Noncommercial 1.0.0](../../LICENSE)
 
----
+[Quick start](#quick-start) · [Flashing](#flashing) · [Documentation](#documentation) · [Русский](../../README.md)
 
 ## What it is
 
-**FlinT OS** is the firmware platform for **FlinT** devices (base board: **FlinT Spark**), by **DeeTech Labs**.
-
-Core services provide hardware, time, storage, security and recovery. **Apps are Ignite packages**: install screens, watch faces, themes, languages and resources without changing firmware source.
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Built-in</h3>
-      <ul>
-        <li>Protected factory components · installable Ignite packages</li>
-        <li>Core time service · USB/BLE PC synchronization</li>
-        <li>Offline · atomic package storage and persisted consent</li>
-        <li>Shared Runtime · event bus · independent recovery</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Stack</h3>
-      <ul>
-        <li>ESP‑IDF · native ST7789 SPI driver</li>
-        <li><code>-Os</code> · no C++ exceptions / RTTI</li>
-        <li>Dual application slots · protected factory volume · user storage</li>
-        <li>Binary Companion over native USB and authenticated BLE</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
----
+- **Ignite.** Install apps, watch faces, themes and languages as separate packages. App code runs in a bounded Lua runtime.
+- **Flare.** Manage packages and permissions from your computer over USB or authenticated BLE.
+- **Recovery.** Recovery does not depend on the running app. Factory packages are read-only; user packages and settings are stored separately.
 
 ## Quick start
 
-[Audience index](INDEX.md) · [Device use/recovery](getting-started/device-use.md) · [Build prerequisites and safe flashing](getting-started/building.md).
+You need Git, an activated **ESP-IDF 6.1.0** environment, and Python **3.11+**. Run these commands from the repository root:
 
-The SDK is pinned to 1e3f6d5 / contract0x20261115 / FLM3; normal builds use platform/. The sibling checkout is not selected automatically. [Integration status](development/sdk-integration.md).
-
-
-**Board:** FlinT Spark (ESP32‑S3, USB Serial/JTAG) · **ESP‑IDF** 6.1.0
-
-```bash
-idf.py -DSDKCONFIG=config/sdkconfig -DIDF_TARGET=esp32s3 build
-# Flashing writes device firmware/factory; review the linked build/data-preservation guide first.
+```sh
+git submodule update --init --recursive
+python -m pip install Pillow
+python tools/select_device.py --device flint_spark --build
 ```
 
-Time synchronization and package management are available through **Flint Flare**.
-USB and BLE use the same binary Companion v1 contract; there is no serial-command fallback.
+This only builds: no board is required. It produces `flint_os.bin` and `factory.bin`, using the pinned [IgniteSDK](../../platform/README.md) in `platform/`. See the [build guide](getting-started/building.md) for ESP-IDF setup, isolated builds and direct `idf.py` commands.
 
-Optional: `idf.py -DFLINT_DEVICE=flint_spark build` · board guide: [Spark board guide](hardware/spark-s3-supermini.md)
+## Flashing
 
-<details>
-<summary><b>Application controls</b></summary>
+Before writing firmware, verify the [board revision and display wiring](hardware/spark-s3-supermini.md). Back up important data on an existing device. First-time provisioning writes the firmware, partition table and factory image; an application-only OTA update does not replace it. [Flashing commands](getting-started/building.md) · [Connect with Flare and recover a device](getting-started/device-use.md).
 
-Use Flare's Ignite Hub to install, open and remove user packages, select clock/theme/language providers, and grant or revoke application access. Factory components cannot be removed by user packages. Recovery remains available independently of the active application.
+## Application controls
 
-Factory packages are provisioned on the read-only `factory` volume. User packages, settings and consent records live in writable `storage`. New applications do not require a firmware source change or reflash.
+Use **Ignite Hub** in [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare) to install, launch and remove user packages, select the watch face, theme and language, and grant or revoke permissions. [Ignite package format and build guide](development/ignite-packages.md).
 
-</details>
+## Hardware
 
-<details>
-<summary><b>Hardware — FlinT Spark pinout</b></summary>
+The `flint_spark` profile uses the **ESP32-S3 Super Mini** and a **240×280 ST7789** display (280×240 landscape UI). The verified board has 4 MiB Flash and 2 MiB Quad PSRAM. Touch, buttons and battery are not configured in the active profile; the Waveshare configuration is inactive. [Pinout](hardware/spark-s3-supermini.md) · [Flash layout and migration](development/configuration.md).
 
-Default model: `flint_spark`. Display: GMT028-class **ST7789** 240×280 SPI (UI landscape 280×240).
+## Project layout and testing
 
-| Signal | GPIO |
-|--------|:----:|
-| SCK | 12 |
-| MOSI (SDA) | 11 |
-| CS | 10 |
-| DC | 4 |
-| RST | 5 |
-| VCC / LED | 3.3V |
-| GND | GND |
+`src/` contains drivers, transport and recovery; `config/` defines boards and partitions; `platform/` contains the shared Core and Runtime. [Repository layout](development/repository-layout.md) · [SDK integration](development/sdk-integration.md).
 
-Spark uses an ESP32-S3 Super Mini. The connected development unit has verified 4 MiB Flash and 2 MiB Quad PSRAM. The Flash map provides two 1 MiB firmware slots, 192 KiB factory storage and 1728 KiB user storage; PSRAM is separate volatile memory. See [`config/README.md`](development/configuration.md) for partition migration requirements. The onboard LED remains disabled until its configuration is verified.
-
-Hardware modules live under `src/modules/` and are selected per model in `config/devices/`. Select a supported model with `-DFLINT_DEVICE=…`.
-
-</details>
-
-<details>
-<summary><b>Project layout</b></summary>
-
-```
-flint_os/
-├── main/                 # ESP-IDF entry point
-├── src/                  # hardware, input, transport, recovery, Core integration
-├── config/               # defaults, board parameters, version, local sdkconfig
-├── cmake/                # build logic and header templates
-├── platform/             # pinned shared SDK and source factory projects
-├── resources/            # branding and documentation assets
-├── tools/                # developer commands and device checks
-├── tests/                # host and tooling tests
-├── docs/                 # topic documentation in RU/EN
-└── build/                # generated headers, factory packages and images
-```
-
-</details>
-
----
+[Platform and S3 CI](https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml) runs host tests and builds the ESP32-S3 firmware. It does not test a physical device. [Local tests](development/testing.md) · [Sensor and background-service validation](hardware/sensor-service.md).
 
 ## Documentation
 
-USB and BLE share the binary Companion contract. See the
-[companion protocol](architecture/companion-protocol.md) for framing, compatibility and trust.
+- **Getting started:** [documentation index](#documentation-index), [build and flash](getting-started/building.md), [use and recovery](getting-started/device-use.md).
+- **Development:** [architecture](architecture/overview.md), [Companion USB/BLE](architecture/companion-protocol.md), [add a module](development/extending.md), [tools](development/tools.md).
+- **Project:** [roadmap](project/roadmap.md) and [changelog](../../CHANGELOG.md).
 
-| Doc | Contents |
-|-----|----------|
-| [`platform/README.md`](../../platform/README.md) | Shared platform contracts, security, formats and current limits |
-| [Ignite packages](development/ignite-packages.md) | Binary packages and project compilation |
-| [Roadmap](project/roadmap.md) | Migration milestones and hardware validation |
-| [Architecture](architecture/overview.md) | Core, Runtime, hardware and application boundaries |
-| [ESP-IDF build](getting-started/building.md) | Build and target configuration |
-| [Spark board guide](hardware/spark-s3-supermini.md) | Board profile and wiring |
-| [Tools](development/tools.md) | Local development tools |
-| [`CHANGELOG.md`](../../CHANGELOG.md) | Release history (Keep a Changelog) |
-
-Application API 1 and Companion v1 define the supported application and transport contracts. Bounded Lua and isolated services are enabled in firmware. Current service/sensor integration has host/build validation; historical physical reports apply only to their stated revisions. Physical-device checks are separate from the local test suite.
-
----
+[FlinT website](https://flint.deetech.ru/) · [Ecosystem documentation](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/en/README.md) · [Website source](https://github.com/DeeTech-Labs/FlinT-Web)
 
 ## Contributing
 
-[CONTRIBUTING.md](development/contributing.md) · [SUPPORT.md](project/support.md) · [SECURITY.md](project/security.md) · [CODE_OF_CONDUCT.md](project/code-of-conduct.md) · [Discussions](https://github.com/DeeTech-Labs/FlinT-OS/discussions)
-
----
+[Contributing guide](development/contributing.md) · [Support](project/support.md) · [Security](project/security.md) · [Code of conduct](project/code-of-conduct.md) · [Discussions](https://github.com/DeeTech-Labs/FlinT-OS/discussions)
 
 ## License
 
-Copyright 2026 DeeTech Labs · [PolyForm Noncommercial 1.0.0](../../LICENSE) · keep attribution in [`NOTICE`](../../NOTICE)
-
----
-
+[PolyForm Noncommercial 1.0.0](../../LICENSE) + [FlinT Community Exception](legal/community-exception.md). [Licensing terms](legal/licensing.md) · [Component notices](../../NOTICE).
 
 ## Contributors
 
-Thank you to everyone who contributes code, tests, bug reports, documentation and translations to **FlinT OS**.
+FlinT OS is developed by [DeeTech Labs](https://github.com/DeeTech-Labs) and the [project contributors](https://github.com/DeeTech-Labs/FlinT-OS/graphs/contributors). Thanks for the code, tests, bug reports, docs and translations.
 
-<a href="https://github.com/DeeTech-Labs/FlinT-OS/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=DeeTech-Labs/FlinT-OS" alt="Contributors to FlinT OS"/>
-</a>
-
-<p><sub>FlinT OS · Part of the FlinT ecosystem · Developed by DeeTech Labs</sub></p>
+<details>
+<summary>Detailed documentation</summary>
 
 ## Documentation index
 
@@ -213,3 +118,5 @@ Thank you to everyone who contributes code, tests, bug reports, documentation an
 - [licensing](legal/licensing.md).
 - [sdk-development-permission](legal/sdk-development-permission.md).
 - [trademarks](legal/trademarks.md).
+
+</details>

@@ -118,8 +118,10 @@ void usbLinkMaintain() {
     if (generation != observedGeneration) {
         coreDisconnect(session);
         session = {true, false, coreNewSession()};
-        parser.reset();
-        tx.clear();
+        // Do not retain frame storage from a closed physical session while USB is idle
+        // or before allocating the replacement driver's rings.
+        parser = flint::FrameParser{};
+        tx = flint::Bytes{};
         txOffset = rxOffset = rxSize = 0;
         observedGeneration = generation;
         // Drop driver-owned bytes as well as our current frame. Otherwise old RX
@@ -202,6 +204,7 @@ void usbLinkDiagnostics(flint::Values &values) {
     values["usb_disconnects"] = std::to_string(disconnects);
     values["usb_sof_glitches"] = std::to_string(connectionState().glitches);
     values["usb_parser_capacity_bytes"] = std::to_string(parser.bufferCapacity());
+    values["usb_tx_frame_capacity_bytes"] = std::to_string(tx.capacity());
     values["usb_rx_capacity_bytes"] = std::to_string(((flint::MaxPayload + 40 + 63) / 64) * 64);
     values["usb_init_error"] = std::to_string(initError);
 }

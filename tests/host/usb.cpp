@@ -107,7 +107,8 @@ std::optional<flint::Frame> coreRequest(const flint::Frame &frame, flint::Sessio
         asyncSession = session.id;
         return std::nullopt;
     }
-    return flint::Frame{frame.method, frame.id, true, flint::Bytes(800, uint8_t(frame.id))};
+    const size_t replySize = frame.method == flint::Method::package_read ? flint::MaxPayload : 800;
+    return flint::Frame{frame.method, frame.id, true, flint::Bytes(replySize, uint8_t(frame.id))};
 }
 bool coreTakeReply(const flint::Session &session, flint::Frame &reply) {
     if (!deferred || session.id != asyncSession)
@@ -157,9 +158,16 @@ int main() {
         CHECK(flint::isCompanionEvent(frames[2]));
         // Disconnect during a partial response discards both adapter/driver buffers.
         outgoing.clear();
-        feed({flint::Method::info, 3, false, {}});
-        usbLinkMaintain();
+        // Grow both adapter buffers with maximum-size frames before closing the session.
+        feed({flint::Method::package_read, 3, false, flint::Bytes(flint::MaxPayload, 3)});
+        for (unsigned i = 0; i < 20 && outgoing.empty(); ++i)
+            usbLinkMaintain();
         CHECK(outgoing.size() == 256);
+        flint::Values activeMemory;
+        usbLinkDiagnostics(activeMemory);
+        const auto rxMemory = std::stoul(activeMemory.at("usb_parser_capacity_bytes"));
+        const auto txMemory = std::stoul(activeMemory.at("usb_tx_frame_capacity_bytes"));
+        CHECK(rxMemory >= flint::MaxPayload && txMemory >= flint::MaxPayload);
         const auto previousSession = lastSession;
         // Delayed tick callbacks during Flash activity must not look like unplug.
         connected = false;
@@ -180,6 +188,13 @@ int main() {
         tickHook();
         usbLinkMaintain();
         CHECK(disconnects == 1 && uninstalls == 1);
+        flint::Values disconnectedMemory;
+        usbLinkDiagnostics(disconnectedMemory);
+        const auto disconnectedRx = std::stoul(disconnectedMemory.at("usb_parser_capacity_bytes"));
+        const auto disconnectedTx = std::stoul(disconnectedMemory.at("usb_tx_frame_capacity_bytes"));
+        std::printf("USB adapter capacity after full-size frame (RX/TX): %lu/%lu -> %lu/%lu\n",
+            rxMemory, txMemory, disconnectedRx, disconnectedTx);
+        CHECK(disconnectedRx == 0 && disconnectedTx == 0);
         outgoing.clear();
         connected = true;
         tickHook();

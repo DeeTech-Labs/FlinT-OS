@@ -58,8 +58,10 @@ python tools/select_device.py --device flint_spark --build-dir build/docs-firmwa
 
 ## Эксплуатационные границы
 
-Factory read-only, storage содержит пакеты/настройки/grants; повреждённый непустой том
-не форматируется автоматически. Native USB занят бинарным Companion, не serial logging;
+Factory монтируется только для чтения. Пользовательский storage проверяется только при неудачном
+монтировании: автоформатирование допускается, если весь раздел читается и полностью стёрт.
+Нечитаемый или повреждённый непустой том ведёт в recovery без форматирования.
+Native USB занят бинарным Companion, не serial logging;
 закройте monitor перед Flare. Recovery/BOOT/reset следуют проверенной электрической схеме.
 Текущий Spark display-only: touch/buttons/battery не сконфигурированы. Future Waveshare
 неактивен, включая отличающиеся ревизии GPIO/Flash/PSRAM и необязательные внешние датчики.

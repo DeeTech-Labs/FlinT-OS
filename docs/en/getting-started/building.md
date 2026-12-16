@@ -43,7 +43,9 @@ and factory.bin need the same SDK. Active4MiB layout has two1MiB app slots,192Ki
 1728KiB storage and service partitions. PSRAM is separate. Sensor/service integration changed
 no partitions; intentional layout changes require separate migration/recovery, never blind erase.
 
-Factory is read-only; nonempty corrupted storage is not autoformatted. USB carries binary
+Factory is read-only. User storage is scanned only after a mount fails, and automatic formatting
+requires an entirely erased, readable partition. Unreadable or nonempty corrupted storage is not
+autoformatted and leads to recovery. USB carries binary
 Companion, not logs: close monitors before Flare. BOOT/reset follows actual board wiring.
 Active Spark has no configured touch/buttons/battery; inactive Waveshare GPIO/memory/external
 sensors are unverified. Main internal stack32KiB, Lua C-call nesting40; PSRAM is not stack.

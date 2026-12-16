@@ -2,11 +2,11 @@
 #include "board/device_background.h"
 #include "board/device_config.h"
 #include "core/bridge.h"
+#include "core/storage_volume.h"
 #include "display/display.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
-#include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -53,34 +53,6 @@ uint64_t coreNewSession() {
     return ++nextSessionId;
 }
 
-static bool mount(const char *name, const char *path, bool readOnly = false) {
-    esp_vfs_littlefs_conf_t config{};
-    config.partition_label = name;
-    config.base_path = path;
-    config.read_only = readOnly;
-    // Format only an entirely erased writable partition. Corruption must reach recovery.
-    const auto *partition =
-        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, name);
-    bool erased = partition && !readOnly;
-    std::array<uint8_t, 256> buffer{};
-    if (erased)
-        for (uint32_t offset = 0; offset < partition->size; offset += buffer.size()) {
-            auto count = std::min<uint32_t>(buffer.size(), partition->size - offset);
-            if (esp_partition_read(partition, offset, buffer.data(), count) != ESP_OK) {
-                erased = false;
-                break;
-            }
-            for (size_t i = 0; i < count; ++i)
-                if (buffer[i] != 255) {
-                    erased = false;
-                    break;
-                }
-            if (!erased)
-                break;
-        }
-    config.format_if_mount_failed = erased;
-    return esp_vfs_littlefs_register(&config) == ESP_OK;
-}
 std::optional<flint::Frame> coreRequest(const flint::Frame &frame, flint::Session &session) {
     const auto start = esp_timer_get_time();
     auto reply = core->process(frame, session);
@@ -126,8 +98,8 @@ void appSetup(bool trustReady) {
     coreTask = xTaskGetCurrentTaskHandle();
     deviceHardwareBegin();
     displayBegin();
-    bool factory = mount("factory", "/factory", true);
-    bool storage = mount("storage", "/storage");
+    const bool factory = flint::firmware::mountStorageVolume("factory", "/factory", true);
+    const bool storage = flint::firmware::mountStorageVolume("storage", "/storage", false);
     const bool usbReady = usbLinkBegin();
     flint::Platform platform;
     platform.require_factory = true;

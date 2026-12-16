@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.
 - Mount LittleFS before checking for erased user storage. Fresh Spark storage is checked with 1 KiB reads, while an already mounted volume skips the raw scan entirely. Nonempty volumes are still never autoformatted.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Keep local device-run results outside published documentation; retain reusable verification instructions and remove stale report links.

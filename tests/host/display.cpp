@@ -26,7 +26,7 @@ struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
     int failTransfer{}, attempts{}, allocations{}, frees{}, busFrees{}, deviceRemovals{};
     int command{}, x0{}, x1{}, y0{}, y1{}, x{}, y{};
-    size_t pixelBytes{};
+    size_t pixelBytes{}, pixelWrites{};
     spi_bus_config_t busConfig{};
     spi_device_interface_config_t deviceConfig{};
     std::vector<Transfer> transfers;
@@ -43,6 +43,7 @@ void clearTransfers() {
     s.transfers.clear();
     s.attempts = 0;
     s.pixelBytes = 0;
+    s.pixelWrites = 0;
 }
 const Transfer &commandData(uint8_t command) {
     const auto &transfers = fake().transfers;
@@ -141,6 +142,7 @@ void displayTests() {
     clearTransfers();
     displayBegin();
     CHECK(s.pixelBytes == 280 * 240 * 2);
+    CHECK(s.pixelWrites == 120);
     CHECK(s.transfers.back().bytes == std::vector<uint8_t>{0x29});
     CHECK(std::all_of(s.gram.begin(), s.gram.end(), [](auto c) { return c == 0x1082; }));
     flint::Core core("", "", {});
@@ -169,12 +171,13 @@ void displayTests() {
     displayScene(core, scene);
     CHECK(s.gram == expected && s.gram != old);
     CHECK(s.pixelBytes == 13 * 9 * 2);  // union of old and new odd-width rectangles
-    CHECK(s.transfers.size() == 5 + 5); // Four pairs plus the final odd row.
+    CHECK(s.pixelWrites == 1 && s.transfers.size() == 6);
     CHECK(commandData(0x2a).bytes == (std::vector<uint8_t>{0, 37, 0, 49}));
     clearTransfers();
     displayRecovery("Test error");
     CHECK(s.allocations == allocations);
     CHECK(s.pixelBytes == 280 * 240 * 2);
+    CHECK(s.pixelWrites == 120);
     expected.fill(0x1082);
     FlintRender::Canvas recovery(expected.data(), 280, 240);
     const int ascent = FlintRender::be32(FlintRender::fontData(FlintRender::Body) + 16);
@@ -294,6 +297,29 @@ void displayTests() {
         }
         CHECK(s.allocations == denseAllocations);
     }
+
+    // Compare narrow updates with the full renderer, including a partial last stripe.
+    struct Update {
+        int width;
+        size_t writes;
+    };
+    constexpr Update updates[]{{1, 1}, {13, 6}, {140, 60}, {279, 120}};
+    for (const auto [width, writes] : updates) {
+        FlintRender::Scene strip;
+        FlintRender::rect(strip, 0, 0, 280, 240, 0x0842);
+        FlintRender::rect(strip, 1, 0, width, 240, 0x07e0);
+        FlintRender::text(strip, 1, 90, "FlinT", 0xffff);
+        displayScene(core, strip);
+        strip.ops[1].color = 0xf800;
+        core.paint(strip, canvas);
+        clearTransfers();
+        displayScene(core, strip);
+        CHECK(s.pixelBytes == size_t(width * 240 * 2) && s.gram == expected);
+        CHECK(s.pixelWrites == writes);
+        for (size_t i = 5; i + 1 < s.transfers.size(); ++i)
+            CHECK(s.transfers[i].bytes.size() % 4 == 0);
+        CHECK(s.allocations == denseAllocations);
+    }
 }
 } // namespace
 
@@ -353,6 +379,7 @@ esp_err_t spi_device_transmit(spi_device_handle_t, spi_transaction_t *transactio
         }
     } else if (s.command == 0x2c) {
         CHECK(size % 2 == 0);
+        ++s.pixelWrites;
         s.pixelBytes += size;
         for (size_t i = 0; i < size; i += 2) {
             CHECK(s.x >= 20 && s.x < 300 && s.y >= 0 && s.y < 240 && s.y <= s.y1);

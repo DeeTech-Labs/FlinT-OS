@@ -187,8 +187,9 @@ void usbLinkMaintain() {
             if (txOffset == tx.size()) {
                 tx.clear();
                 txOffset = 0;
+            } else {
+                coreWake(CoreWakeWork);
             }
-            coreWake(CoreWakeWork);
         } else if (written < 0) {
             ++txErrors;
         }

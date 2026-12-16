@@ -26,6 +26,15 @@ bool eventPending{};
 bool asyncRequested{};
 uint64_t asyncSession{};
 std::optional<flint::Frame> deferred;
+unsigned drainOwner() {
+    unsigned passes = 0;
+    while (wakes || usbLinkNextWake() != UINT64_MAX) {
+        CHECK(++passes <= 32);
+        wakes = 0;
+        usbLinkMaintain();
+    }
+    return passes;
+}
 void feed(const flint::Frame &frame) {
     const auto bytes = flint::encodeFrame(frame);
     CHECK(incoming.size() + bytes.size() <= rxCapacity);
@@ -233,6 +242,27 @@ int main() {
         parser.reset();
         parser.feed(outgoing, [&](flint::Frame frame) { frames.push_back(std::move(frame)); });
         CHECK(frames.size() == 1 && frames[0].id == 11);
+        // Fake driver accepts all writes without a later TX interrupt. The only pending
+        // work should be unfinished frame chunks and unread buffered requests.
+        outgoing.clear();
+        wakes = 0;
+        feed({flint::Method::info, 12, false, {}});
+        const auto replyPasses = drainOwner();
+        CHECK(outgoing.size() == 820);
+        eventPending = true;
+        const auto eventPasses = drainOwner();
+        CHECK(!eventPending && outgoing.size() == 842);
+        std::printf("USB owner passes: 820-byte reply %u, 22-byte event %u\n",
+            replyPasses, eventPasses);
+        CHECK(replyPasses == 4 && eventPasses == 1);
+        outgoing.clear();
+        feed({flint::Method::info, 13, false, {}});
+        feed({flint::Method::info, 14, false, {}});
+        CHECK(drainOwner() == 8 && outgoing.size() == 1640);
+        frames.clear();
+        parser.reset();
+        parser.feed(outgoing, [&](flint::Frame frame) { frames.push_back(std::move(frame)); });
+        CHECK(frames.size() == 2 && frames[0].id == 13 && frames[1].id == 14);
         puts("USB bounded RX/TX, whole frames, backpressure, wakeups and disconnect: passed");
         return 0;
     } catch (const std::exception &error) {

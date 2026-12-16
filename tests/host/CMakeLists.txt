@@ -78,3 +78,8 @@ add_executable(storage_volume_tests storage_volume.cpp ../../src/core/storage_vo
 target_include_directories(storage_volume_tests PRIVATE idf ../../src)
 target_compile_features(storage_volume_tests PRIVATE cxx_std_20)
 add_test(NAME storage_volume COMMAND storage_volume_tests)
+
+add_executable(worker_wait_tests worker_wait.cpp)
+target_include_directories(worker_wait_tests PRIVATE ../../src)
+target_compile_features(worker_wait_tests PRIVATE cxx_std_20)
+add_test(NAME worker_wait COMMAND worker_wait_tests)

@@ -34,6 +34,14 @@ union DisplayScratch {
 static_assert(Width <= FLINT_FB_MAX_W);
 static_assert(std::is_trivially_copyable_v<FlintRender::Scene>);
 static_assert(sizeof(DisplayScratch) == sizeof(FlintRender::Scene));
+// The stripe holds at least two full rows. Keep non-final RGB565 writes word-sized
+// even for odd window widths; the last write never pads past the window.
+constexpr int stripeRows(int width) {
+    const int rows = flint::modules::St7789::MaxTransferPixels / width;
+    return rows - (rows * width) % 2;
+}
+constexpr int FullRows = stripeRows(Width);
+static_assert(FullRows > 0);
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
@@ -68,18 +76,20 @@ bool enableAfterFrame() {
 
 bool fillBackground() {
     auto *dmaRow = beginRows();
-    std::fill_n(dmaRow, Width, FlintRender::swap(Background));
+    std::fill_n(dmaRow, Width * FullRows, FlintRender::swap(Background));
     if (!check(panel.setWindow(0, 0, Width, Height)))
         return false;
-    for (int y = 0; y < Height; ++y)
-        if (!check(panel.writePixels({dmaRow, Width})))
+    for (int y = 0; y < Height; y += FullRows) {
+        const int rows = std::min(FullRows, Height - y);
+        if (!check(panel.writePixels({dmaRow, size_t(Width * rows)})))
             return false;
+    }
     return true;
 }
 
 // Built-in SDK glyphs live in flash; no package, Core, or full framebuffer is needed.
-void recoveryTextRow(
-    FlintRender::Canvas &row, int y, const char *text, int top, int bottom, uint16_t color) {
+void recoveryTextStripe(
+    FlintRender::Canvas &stripe, int y, const char *text, int top, int bottom, uint16_t color) {
     const auto *font = FlintRender::fontData(FlintRender::Body);
     const int ascent = FlintRender::be32(font + 16);
     const int lineHeight = ascent + FlintRender::be32(font + 20);
@@ -101,7 +111,8 @@ void recoveryTextRow(
         }
         if (baseline + lineHeight - ascent > bottom)
             break;
-        row.label(x, baseline - y, bytes + start, cursor - start, color, FlintRender::Body, false);
+        stripe.label(x, baseline - y, bytes + start, cursor - start, color, FlintRender::Body,
+            false);
         x += glyph.advance;
     }
 }
@@ -152,10 +163,10 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
         return;
     }
     uint64_t spiUs = esp_timer_get_time() - spiStart, copyUs = 0;
+    const int maxRows = stripeRows(dirty.w);
     for (int y = dirty.y; y < dirty.y + dirty.h;) {
         const auto copyStart = esp_timer_get_time();
-        const auto rows =
-            std::min<int>(flint::modules::St7789::TransferRows, dirty.y + dirty.h - y);
+        const auto rows = std::min(maxRows, dirty.y + dirty.h - y);
         if (dirty.x == 0 && dirty.w == Width)
             std::memcpy(dmaRow, pixels.get() + y * Width, rows * dirty.w * 2);
         else
@@ -189,14 +200,15 @@ void displayRecovery(const char *message) {
     if (!panel.ready() || !check(panel.setWindow(0, 0, Width, Height)))
         return;
     auto *dmaRow = beginRows();
-    for (int y = 0; y < Height; ++y) {
-        std::fill_n(dmaRow, Width, FlintRender::swap(Background));
-        FlintRender::Canvas row(dmaRow, Width, 1, true);
-        recoveryTextRow(row, y, "Recovery", 24, 55, Accent);
-        recoveryTextRow(row, y, message ? message : "", 74, 163, RecoveryColor);
-        recoveryTextRow(row, y, "Connect USB", 180, 208, Accent);
-        recoveryTextRow(row, y, "Open Flare to recover", 207, 238, RecoveryColor);
-        if (!check(panel.writePixels({dmaRow, Width})))
+    for (int y = 0; y < Height; y += FullRows) {
+        const int rows = std::min(FullRows, Height - y);
+        std::fill_n(dmaRow, Width * rows, FlintRender::swap(Background));
+        FlintRender::Canvas stripe(dmaRow, Width, rows, true);
+        recoveryTextStripe(stripe, y, "Recovery", 24, 55, Accent);
+        recoveryTextStripe(stripe, y, message ? message : "", 74, 163, RecoveryColor);
+        recoveryTextStripe(stripe, y, "Connect USB", 180, 208, Accent);
+        recoveryTextStripe(stripe, y, "Open Flare to recover", 207, 238, RecoveryColor);
+        if (!check(panel.writePixels({dmaRow, size_t(Width * rows)})))
             return;
     }
     enableAfterFrame();

@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Keep local device-run results outside published documentation; retain reusable verification instructions and remove stale report links.
 - Integrate optional SDK text boxes and explicit system/example layouts with development contract `0x20261115`; rebuild matching firmware, desktop tools and packages together. Unbounded text remains available to application authors.

@@ -36,7 +36,7 @@ Before writing firmware, verify the [board revision and display wiring](hardware
 
 Use **Ignite Hub** in [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare) to install, launch and remove user packages, select the watch face, theme and language, and grant or revoke permissions. [Ignite package format and build guide](development/ignite-packages.md).
 
-## Hardware
+## Spark hardware
 
 The `flint_spark` profile uses the **ESP32-S3 Super Mini** and a **240×280 ST7789** display (280×240 landscape UI). The verified board has 4 MiB Flash and 2 MiB Quad PSRAM. Touch, buttons and battery are not configured in the active profile; the Waveshare configuration is inactive. [Pinout](hardware/spark-s3-supermini.md) · [Flash layout and migration](development/configuration.md).
 
@@ -65,9 +65,6 @@ The `flint_spark` profile uses the **ESP32-S3 Super Mini** and a **240×280 ST77
 ## Contributors
 
 FlinT OS is developed by [DeeTech Labs](https://github.com/DeeTech-Labs) and the [project contributors](https://github.com/DeeTech-Labs/FlinT-OS/graphs/contributors). Thanks for the code, tests, bug reports, docs and translations.
-
-<details>
-<summary>Detailed documentation</summary>
 
 ## Documentation index
 
@@ -118,5 +115,3 @@ FlinT OS is developed by [DeeTech Labs](https://github.com/DeeTech-Labs) and the
 - [licensing](legal/licensing.md).
 - [sdk-development-permission](legal/sdk-development-permission.md).
 - [trademarks](legal/trademarks.md).
-
-</details>

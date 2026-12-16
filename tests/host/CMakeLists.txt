@@ -73,3 +73,8 @@ add_executable(sensor_mailbox_tests sensor_mailbox.cpp ../../src/input/touch_sta
 target_include_directories(sensor_mailbox_tests PRIVATE ../../src)
 target_link_libraries(sensor_mailbox_tests PRIVATE Flint::Platform)
 add_test(NAME sensor_mailbox COMMAND sensor_mailbox_tests)
+
+add_executable(storage_volume_tests storage_volume.cpp ../../src/core/storage_volume.cpp)
+target_include_directories(storage_volume_tests PRIVATE idf ../../src)
+target_compile_features(storage_volume_tests PRIVATE cxx_std_20)
+add_test(NAME storage_volume COMMAND storage_volume_tests)

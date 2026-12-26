@@ -9,7 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
-- Pin IgniteSDK `9808234` for package recovery, fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
+- Pin IgniteSDK `80718d7` for package recovery, fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
 - Avoid scheduling another Core pass when a USB reply or event finishes and no buffered request remains; partial writes and pending requests still make progress.
 - Release USB parser and outgoing frame storage when a physical session closes, rather than retaining unused frame buffers between connections.
 - Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.
@@ -52,6 +52,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Deliver IPC messages queued during a service pause or immediately after resume, including the low-energy exit notification.
 - Start the optional PWM buzzer when ESP-IDF accepts the frequency. Report frequency errors before resuming an idle timer or changing the tone deadline.
 - Drive the optional PWM buzzer and backlight low before pausing their timers, so switching them off no longer depends on another PWM cycle.
 - Preserve installed packages and rollback versions after transient storage errors or a boot without PSRAM. A compatible update still requires the same publisher and a newer version.

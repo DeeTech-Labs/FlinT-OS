@@ -10,6 +10,12 @@ arrived: compilation and host tests do not validate electrical operation or powe
 Inventory and the main pin assignment come from the [Waveshare guide](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69)
 and [official examples](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.69).
 
+For enclosure design, see the Waveshare module's
+[STEP model](../../../config/devices/flint_spark/mechanical/ESP32-S3-Touch-LCD-1_69.stp)
+and [dimension drawing (PDF)](../../../config/devices/flint_spark/mechanical/ESP32-S3-Touch-LCD-1_69_size.pdf).
+Waveshare supplies the [original model archive](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.69/ESP32-S3-Touch-LCD-1_69.zip)
+and [drawing](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.69/esp32-s3-touch-lcd-1_69_size.pdf).
+
 | Peripheral | OS implementation | Future configuration |
 |---|---|---|
 | ST7789V2, 240×280 | `flint::modules::St7789` | MOSI7, SCLK6, CS5, DC4, RST8 |

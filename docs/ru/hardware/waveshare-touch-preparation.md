@@ -10,6 +10,12 @@
 Состав и основная распиновка взяты из [руководства Waveshare](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69)
 и [официальных примеров](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.69).
 
+Для проектирования корпуса доступны
+[STEP-модель модуля Waveshare](../../../config/devices/flint_spark/mechanical/ESP32-S3-Touch-LCD-1_69.stp)
+и [габаритный чертёж (PDF)](../../../config/devices/flint_spark/mechanical/ESP32-S3-Touch-LCD-1_69_size.pdf).
+На сайте Waveshare можно скачать исходные [архив с моделью](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.69/ESP32-S3-Touch-LCD-1_69.zip)
+и [чертёж](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.69/esp32-s3-touch-lcd-1_69_size.pdf).
+
 | Узел | Реализация OS | Подключение в будущем конфиге |
 |---|---|---|
 | ST7789V2, 240×280 | `flint::modules::St7789` | MOSI7, SCLK6, CS5, DC4, RST8 |

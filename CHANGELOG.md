@@ -52,6 +52,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Start the optional PWM buzzer when ESP-IDF accepts the frequency. Report frequency errors before resuming an idle timer or changing the tone deadline.
+- Drive the optional PWM buzzer and backlight low before pausing their timers, so switching them off no longer depends on another PWM cycle.
 - Preserve installed packages and rollback versions after transient storage errors or a boot without PSRAM. A compatible update still requires the same publisher and a newer version.
 - Read generated board and SDK files from the selected build directory when configuring the firmware with `cmake -S . -B build/...` from the repository root.
 - Reject module assignments to GPIO19 and GPIO20 in `device.toml` before generating board files, preserving the ESP32-S3 USB Serial/JTAG connection used by Companion.

@@ -16,9 +16,9 @@ struct ledc_channel_config_t {
 };
 esp_err_t ledc_timer_config(const ledc_timer_config_t *);
 esp_err_t ledc_channel_config(const ledc_channel_config_t *);
-esp_err_t ledc_stop(int, int, int);
+esp_err_t ledc_stop(int, int, uint32_t);
 esp_err_t ledc_timer_pause(int, int);
 esp_err_t ledc_timer_resume(int, int);
-uint32_t ledc_set_freq(int, int, uint32_t);
+esp_err_t ledc_set_freq(int, int, uint32_t);
 esp_err_t ledc_set_duty(int, int, uint32_t);
 esp_err_t ledc_update_duty(int, int);

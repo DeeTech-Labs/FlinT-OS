@@ -14,10 +14,12 @@
         }                                                                                          \
     } while (false)
 namespace {
-std::array<unsigned, 2> duty{}, frequency{};
+std::array<unsigned, 2> duty{}, pendingDuty{}, frequency{};
 std::array<bool, 2> paused{};
+std::array<int, 2> timerForChannel{-1, -1};
 std::array<int, 49> levels{};
 bool failChannel{}, failCalibration{};
+esp_err_t frequencyError = ESP_OK, stopError = ESP_OK, pauseError = ESP_OK;
 unsigned units{}, calibrations{}, samples{};
 int rawValue = 2048;
 } // namespace
@@ -29,13 +31,25 @@ esp_err_t ledc_timer_config(const ledc_timer_config_t *c) {
 }
 esp_err_t ledc_channel_config(const ledc_channel_config_t *c) {
     CHECK(c->duty == 0);
-    return failChannel ? ESP_FAIL : ESP_OK;
+    if (failChannel)
+        return ESP_FAIL;
+    timerForChannel[c->channel] = c->timer_sel;
+    duty[c->channel] = pendingDuty[c->channel] = c->duty;
+    return ESP_OK;
 }
-esp_err_t ledc_stop(int, int ch, int) {
+esp_err_t ledc_stop(int, int ch, uint32_t idleLevel) {
+    CHECK(idleLevel == 0);
+    if (stopError != ESP_OK)
+        return stopError;
     duty[ch] = 0;
     return ESP_OK;
 }
 esp_err_t ledc_timer_pause(int, int t) {
+    for (size_t ch = 0; ch < timerForChannel.size(); ++ch)
+        if (timerForChannel[ch] == t)
+            CHECK(duty[ch] == 0);
+    if (pauseError != ESP_OK)
+        return pauseError;
     paused[t] = true;
     return ESP_OK;
 }
@@ -43,15 +57,20 @@ esp_err_t ledc_timer_resume(int, int t) {
     paused[t] = false;
     return ESP_OK;
 }
-uint32_t ledc_set_freq(int, int t, uint32_t f) {
+esp_err_t ledc_set_freq(int, int t, uint32_t f) {
+    if (frequencyError != ESP_OK)
+        return frequencyError;
     frequency[t] = f;
-    return f;
-}
-esp_err_t ledc_set_duty(int, int ch, uint32_t value) {
-    duty[ch] = value;
     return ESP_OK;
 }
-esp_err_t ledc_update_duty(int, int) {
+esp_err_t ledc_set_duty(int, int ch, uint32_t value) {
+    pendingDuty[ch] = value;
+    return ESP_OK;
+}
+esp_err_t ledc_update_duty(int, int ch) {
+    // Model a stop between PWM edges: a queued zero cannot take effect before pause.
+    if (pendingDuty[ch])
+        duty[ch] = pendingDuty[ch];
     return ESP_OK;
 }
 esp_err_t adc_oneshot_io_to_channel(int gpio, int *unit, int *channel) {
@@ -116,12 +135,29 @@ int main() {
         CHECK(buzzer.nextWake() == 120);
         CHECK(buzzer.tone(3000, 5000, 21) == ESP_ERR_INVALID_STATE);
         CHECK(buzzer.maintain(119) == ESP_OK && duty[0] == 512);
+        stopError = ESP_FAIL;
+        CHECK(buzzer.maintain(120) == ESP_FAIL && duty[0] == 512 && !paused[0]);
+        CHECK(buzzer.nextWake() == 120);
+        stopError = ESP_OK;
+        pauseError = ESP_ERR_INVALID_STATE;
+        CHECK(buzzer.maintain(120) == ESP_ERR_INVALID_STATE && duty[0] == 0 && !paused[0]);
+        CHECK(buzzer.nextWake() == 120);
+        pauseError = ESP_OK;
         CHECK(buzzer.maintain(120) == ESP_OK && duty[0] == 0 && paused[0]);
         CHECK(buzzer.tone(2000, 100, 121) == ESP_ERR_INVALID_STATE);
-        CHECK(buzzer.tone(2000, 5000, 220) == ESP_OK);
+        CHECK(buzzer.tone(2000, 5000, 220) == ESP_OK && duty[0] == 512 && !paused[0]);
+        frequencyError = ESP_FAIL;
+        CHECK(buzzer.tone(3000, 100, 320) == ESP_FAIL);
+        CHECK(frequency[0] == 2000 && duty[0] == 512 && buzzer.nextWake() == 5220);
+        frequencyError = ESP_OK;
         CHECK(buzzer.tone(3000, 5000, 320) == ESP_OK && buzzer.nextWake() == 5220);
+        CHECK(frequency[0] == 3000);
         CHECK(buzzer.maintain(5220) == ESP_OK);
         CHECK(buzzer.tone(2000, 100, 10219) == ESP_ERR_INVALID_STATE);
+        frequencyError = ESP_ERR_INVALID_ARG;
+        CHECK(buzzer.tone(2000, 100, 10220) == ESP_ERR_INVALID_ARG);
+        CHECK(paused[0] && duty[0] == 0 && buzzer.nextWake() == UINT64_MAX);
+        frequencyError = ESP_OK;
         CHECK(buzzer.tone(2000, 100, 10220) == ESP_OK);
         CHECK(buzzer.tone(2000, 0, 10221) == ESP_OK);
         CHECK(buzzer.nextWake() == UINT64_MAX);
@@ -130,6 +166,8 @@ int main() {
         CHECK(light.begin(15) == ESP_OK && paused[1]);
         CHECK(light.set(100) == ESP_OK && duty[1] == 1023 && !paused[1]);
         CHECK(light.set(101) == ESP_ERR_INVALID_ARG);
+        CHECK(light.set(0) == ESP_OK && duty[1] == 0 && paused[1]);
+        CHECK(light.set(50) == ESP_OK && duty[1] == 512 && !paused[1]);
         CHECK(light.set(0) == ESP_OK && duty[1] == 0 && paused[1]);
     }
     failChannel = true;

@@ -9,7 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
-- Pin IgniteSDK `1e3f6d5` for fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
+- Pin IgniteSDK `9808234` for package recovery, fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
 - Avoid scheduling another Core pass when a USB reply or event finishes and no buffered request remains; partial writes and pending requests still make progress.
 - Release USB parser and outgoing frame storage when a physical session closes, rather than retaining unused frame buffers between connections.
 - Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.
@@ -52,6 +52,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Preserve installed packages and rollback versions after transient storage errors or a boot without PSRAM. A compatible update still requires the same publisher and a newer version.
+- Read generated board and SDK files from the selected build directory when configuring the firmware with `cmake -S . -B build/...` from the repository root.
+- Reject module assignments to GPIO19 and GPIO20 in `device.toml` before generating board files, preserving the ESP32-S3 USB Serial/JTAG connection used by Companion.
 - Publish verified RTC time and write completion together, without reading the clock a second time after a successful verification.
 - Prevent the hardware worker from sleeping for the maximum timeout when preemption crosses a sensor deadline while computing its wait.
 - Let the next complete scene or recovery screen turn on an initialized ST7789 if the startup fill or display-on command failed, instead of leaving the screen blank until reboot.

@@ -149,7 +149,9 @@ def load_device(settings: Path) -> tuple[dict, dict, list[str], list[str]]:
     modules = check_table(data.get("modules", {}), available, {}, f"{path}: modules")
     background = load_background(data.get("background", {}), f"{path}: background")
     width, height = 280, 240
-    roles, normalized, sources, requires, pins_used = {}, {}, [], [], {}
+    roles, normalized, sources, requires = {}, {}, [], []
+    # Companion always owns the ESP32-S3 native USB pins, even with the console disabled.
+    pins_used = {19: "USB Serial/JTAG D-", 20: "USB Serial/JTAG D+"}
     bus_signals = {}
 
     def pins(config, names, where):

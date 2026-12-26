@@ -56,6 +56,36 @@ class CMakeLayoutTests(unittest.TestCase):
             self.assertIn(f'#define FLINT_OS_VERSION_STRING "{version}"', header)
             self.assertNotIn("@FLINT_", header)
 
+    def test_component_scan_uses_idf_build_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            build = work / "build"
+            board = build / "generated/board/device.cmake"
+            board.parent.mkdir(parents=True)
+            board.write_text(
+                'set(FLINT_DEVICE_IDF_TARGET "esp32s3")\n'
+                'set(FLINT_MODULE_IDF_REQUIRES esp_driver_spi)\n', encoding="utf-8")
+            # IDF scans component requirements in a separate cmake -P process.
+            script = work / "scan.cmake"
+            script.write_text(
+                f'set(BUILD_DIR "{build.as_posix()}")\n'
+                'set(IDF_TARGET esp32s3)\n'
+                'function(idf_build_get_property out key)\n'
+                '    set(${out} "${${key}}" PARENT_SCOPE)\n'
+                'endfunction()\n'
+                'macro(idf_component_register)\n'
+                '    file(WRITE "component.txt" "${ARGN}")\n'
+                '    return()\n'
+                'endmacro()\n'
+                f'include("{ROOT.as_posix()}/src/CMakeLists.txt")\n', encoding="utf-8")
+            result = subprocess.run(["cmake", "-P", str(script)], cwd=work,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            arguments = (work / "component.txt").read_text(encoding="utf-8").split(";")
+            self.assertIn("esp_driver_spi", arguments)
+            self.assertIn((build / "generated").as_posix(), arguments)
+            self.assertIn((build / "generated/sdk/include").as_posix(), arguments)
+
 
 if __name__ == "__main__":
     unittest.main()

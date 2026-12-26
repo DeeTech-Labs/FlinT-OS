@@ -52,6 +52,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Read generated board and SDK files from the selected build directory when configuring the firmware with `cmake -S . -B build/...` from the repository root.
 - Reject module assignments to GPIO19 and GPIO20 in `device.toml` before generating board files, preserving the ESP32-S3 USB Serial/JTAG connection used by Companion.
 - Publish verified RTC time and write completion together, without reading the clock a second time after a successful verification.
 - Prevent the hardware worker from sleeping for the maximum timeout when preemption crosses a sensor deadline while computing its wait.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="151" height="30" viewBox="0 0 151 30" role="img">
+  <title>Spark · ESP32-S3</title>
+  <rect x=".5" y=".5" width="150" height="29" rx="7" fill="#1e1e21" stroke="#81634f"/>
+  <path d="M12 10h10v10H12zM10 12h2m-2 6h2m10-6h2m-2 6h2m-10-10v2m6-2v2m-6 10v2m6-2v2" fill="none" stroke="#feb779" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74 7v16" stroke="#705342"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="700">
+    <text x="32" y="18.5" fill="#f7e4d2" letter-spacing=".55">SPARK</text>
+    <text x="83" y="18.5" fill="#ffbc83" letter-spacing=".25">ESP32-S3</text>
+  </g>
+</svg>

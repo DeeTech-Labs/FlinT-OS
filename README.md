@@ -1,110 +1,70 @@
 <p align="center">
-  <img src="resources/docs/readme-hero.svg" alt="FlinT OS — Прошивка, с которой начинается устройство." width="1280"/>
+  <img src="resources/docs/flint-os-board.svg" alt="FlinT OS: янтарная схема Spark со слоями Ignite, Core и ESP32-S3" width="1200">
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm_NC-ff873e?style=flat-square&amp;labelColor=20242a" alt="PolyForm NC"/></a>
-  <img src="https://img.shields.io/badge/status-alpha-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="alpha"/>
-  <img src="https://img.shields.io/badge/stack-ESP32--S3-c4b7aa?style=flat-square&amp;labelColor=20242a" alt="FIRMWARE / ESP32-S3"/>
+  <a href="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml"><img src="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml/badge.svg?branch=main" alt="Статус CI: Platform and S3" height="30"></a>
+  <a href="docs/ru/hardware/spark-s3-supermini.md"><img src="resources/docs/badges/spark.svg" alt="Профиль Spark на ESP32-S3" height="30"></a>
+  <a href="docs/ru/README.md"><img src="resources/docs/badges/docs.svg" alt="Документация FlinT OS" height="30"></a>
+  <a href="LICENSE"><img src="resources/docs/badges/license.svg" alt="Лицензия PolyForm Noncommercial 1.0.0" height="30"></a>
 </p>
 
-<p align="center">
-  <a href="#быстрый-старт">Быстрый старт</a> &nbsp; · &nbsp; <a href="#документация">Документация</a> &nbsp; · &nbsp; <a href="#лицензия">Лицензия</a> &nbsp; · &nbsp; <a href="#участники">Участники</a>
-</p>
+# FlinT OS
 
-<p align="center">
-  <a href="docs/en/README.md">English version</a> &nbsp; / &nbsp;
-  <a href="https://flint.deetech.ru/">Сайт экосистемы</a> &nbsp; / &nbsp;
-  <a href="https://github.com/DeeTech-Labs">DeeTech Labs</a>
-</p>
+Прошивка для **FlinT Spark** на ESP32-S3: циферблаты, приложения и темы устанавливаются без перепрошивки.
 
----
+**Статус: alpha.**
 
-Прошивка устройств **FlinT**, разработка **DeeTech Labs**. Базовое устройство — **FlinT Spark** на ESP32-S3 Super Mini.
+[Собрать](#быстрый-старт) · [Прошить](#прошивка) · [Разрабатывать](#структура-и-проверка) · [English](docs/en/README.md)
 
 ## Возможности
 
-- **Приложения без перепрошивки.** Циферблаты, темы, языки и ресурсы устанавливаются пакетами Ignite.
-- **Одна платформа.** Переносимые Core и Runtime общие с Flare и локальным симулятором.
-- **Контроль доступа.** Разрешения приложений, защищённые заводские компоненты и атомарное хранилище.
-- **Связь и восстановление.** USB, аутентифицированный BLE и восстановление независимо от активного приложения.
+- **Ignite.** Устанавливайте приложения, циферблаты, темы и языки отдельными пакетами. Код приложений выполняется в ограниченном Lua Runtime.
+- **Flare.** Управляйте пакетами и разрешениями с компьютера через USB или аутентифицированный BLE.
+- **Восстановление.** Режим восстановления не зависит от запущенного приложения. Заводские пакеты защищены от записи, пользовательские пакеты и настройки хранятся отдельно.
 
 ## Быстрый старт
 
-Команды выполняются из корня репозитория. Требуется активированное окружение ESP-IDF 6.1.0; нужны Python 3.11+ и Pillow для обработки ресурсов.
-
-SDK закреплён на `1e3f6d5`, контракт `0x20261115`, manifest FLM3. Штатная сборка использует `platform/`; соседний SDK автоматически не выбирается. [Состояние интеграции](docs/ru/development/sdk-integration.md).
-
+Нужны Git, активированное окружение **ESP-IDF 6.1.0** и Python **3.11+**. Выполните из корня репозитория:
 
 ```sh
 git submodule update --init --recursive
-python3 tools/select_device.py --list
-python3 tools/select_device.py --build
+python -m pip install Pillow
+python tools/select_device.py --device flint_spark --build
 ```
 
-В активированном окружении ESP-IDF можно использовать `idf.py -DSDKCONFIG=config/sdkconfig -DIDF_TARGET=esp32s3 build`. `set-target` нужен только при намеренной смене цели. Подробности: [сборка ESP-IDF](docs/ru/getting-started/building.md).
+Это **только сборка**: плата не нужна. Сборка создаёт `flint_os.bin` и `factory.bin`. Используется закреплённый [IgniteSDK](platform/README.md) из `platform/`. В [инструкции сборки](docs/ru/getting-started/building.md) — настройка ESP-IDF, изолированный каталог сборки и команды `idf.py`.
 
-`platform/` — подмодуль [Flint IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK), закреплённый на коммите. Общие изменения вносятся в SDK; OS и Flare обновляют ссылку подмодуля. Экспорта копий исходников нет.
+## Прошивка
+
+Перед записью проверьте [ревизию платы и подключение дисплея](docs/ru/hardware/spark-s3-supermini.md), а на уже работающем устройстве сохраните важные данные. Первая прошивка записывает приложение, карту разделов и заводской образ; обновление только приложения по OTA не заменяет этот шаг. [Команды прошивки](docs/ru/getting-started/building.md) · [Подключение к Flare и восстановление](docs/ru/getting-started/device-use.md).
 
 ## Приложения и управление
 
-Ignite Hub в Flint Flare устанавливает, запускает и удаляет пользовательские пакеты, выбирает часы, тему и язык, выдаёт и отзывает разрешения. Пользовательские пакеты не могут удалить заводские компоненты. Заводские пакеты размещены в read-only `factory`, пользовательские пакеты, настройки и согласия — в `storage`.
+В **Ignite Hub** приложения [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare) можно устанавливать, запускать и удалять пользовательские пакеты, выбирать циферблат, тему и язык, выдавать и отзывать разрешения. [Формат Ignite и сборка пакета](docs/ru/development/ignite-packages.md).
 
-Lua — единственный язык приложений; ограниченный Runtime включён в firmware Spark. Физические отчёты относятся только к указанным в них старым ревизиям; для текущей интеграции подтверждены host tests и firmware build. Фоновые service VM реализованы в общем Core; для Spark задан предварительный предел двух служб с admission по текущей памяти. Физические измерения служб и новых датчиков пока не выполнены. Проверки платы выполняются отдельно от локальных тестов. [Пакеты Ignite](docs/ru/development/ignite-packages.md), [контракт платформы](platform/README.md).
+## Аппаратная конфигурация Spark
 
-<details>
-<summary><b>Аппаратная конфигурация Spark</b></summary>
-
-Профиль `flint_spark`, дисплей ST7789 240×280, альбомный интерфейс 280×240. Подключение: SCK — GPIO12, MOSI/SDA — GPIO11, CS — GPIO10, DC — GPIO4, RST — GPIO5, VCC/LED — 3,3 В, GND — GND. Встроенный светодиод отключён до проверки конфигурации.
-
-На проверенной плате Flash 4 МиБ и Quad PSRAM 2 МиБ. Flash содержит два слота прошивки по 1 МиБ, 192 КиБ заводских пакетов и 1728 КиБ пользовательских данных; PSRAM — отдельная энергозависимая память. Перед переходом на новую карту разделов сохраните и перенесите данные, запишите таблицу и заводской образ; OTA только приложения недостаточно. [Конфигурация](docs/ru/development/configuration.md), [профиль платы](docs/ru/hardware/spark-s3-supermini.md).
-
-Аппаратные модули находятся в `src/modules/`, их выбор задаётся конфигурацией модели в `config/devices/`; выбор поддерживаемой ревизии — `-DFLINT_DEVICE=…`. Поддержки C3 нет.
-
-</details>
+Профиль `flint_spark`: **ESP32-S3 Super Mini** и **ST7789 240×280** (интерфейс 280×240). На проверенной плате — 4 МиБ Flash и 2 МиБ Quad PSRAM. В активном профиле не настроены сенсорный ввод, кнопки и батарея; конфигурация Waveshare пока неактивна. [Распиновка](docs/ru/hardware/spark-s3-supermini.md) · [Карта Flash и миграция](docs/ru/development/configuration.md).
 
 ## Структура и проверка
 
-`main/` — вход ESP-IDF; `config/` — конфигурация и разделы; `src/` — аппаратные адаптеры, транспорт и восстановление, включая драйвер ST7789 поверх SPI Master ESP-IDF; `platform/` — общая платформа; `tools/` — инструменты устройства; `resources/` — логотипы и иллюстрации; `cmake/` — модули сборки; `tests/` — тесты.
+`src/` содержит драйверы, транспорт и восстановление; `config/` — конфигурации плат и разделов; `platform/` — общий Core и Runtime. [Карта репозитория](docs/ru/development/repository-layout.md) · [Интеграция SDK](docs/ru/development/sdk-integration.md).
 
-```sh
-cmake -S platform -B platform/build/docs -DCMAKE_BUILD_TYPE=Debug
-cmake --build platform/build/docs --config Debug
-ctest --test-dir platform/build/docs --output-on-failure -C Debug
-python3 -m unittest discover -s tests/tooling -v
-```
-
-Локальные тесты не подключаются к устройству и не прошивают его. Для Visual Studio используйте `--config Debug` при сборке и `-C Debug` для CTest. При самостоятельной сборке submodule его build/ и temp/ находятся внутри platform/. Для Visual Studio используйте `--config Debug` при сборке и `-C Debug` для CTest. При самостоятельной сборке submodule его build/ и temp/ находятся внутри platform/.
+[CI Platform and S3](https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml) запускает хост-тесты и собирает прошивку ESP32-S3. Это не проверка физической платы. [Локальные тесты](docs/ru/development/testing.md) · [Границы проверки датчиков и фоновых служб](docs/ru/hardware/sensor-service.md).
 
 ## Документация
 
-[Как пользоваться устройством и восстановить доступ](docs/ru/getting-started/device-use.md) · [Добавить модуль](docs/ru/development/extending.md) · [Единый индекс экосистемы](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/README.md).
+- **Первые шаги:** [индекс документации](docs/ru/README.md), [сборка и прошивка](docs/ru/getting-started/building.md), [работа с устройством](docs/ru/getting-started/device-use.md).
+- **Разработка:** [архитектура](docs/ru/architecture/overview.md), [Companion USB/BLE](docs/ru/architecture/companion-protocol.md), [добавление модуля](docs/ru/development/extending.md), [инструменты](docs/ru/development/tools.md).
+- **Проект:** [план развития](docs/ru/project/roadmap.md), [история изменений](CHANGELOG.md), [вклад в проект](CONTRIBUTING.md), [поддержка](SUPPORT.md), [безопасность](SECURITY.md), [правила сообщества](CODE_OF_CONDUCT.md).
 
-[Оглавление документации](docs/ru/README.md) · [Структура репозитория и миграция](docs/ru/development/repository-layout.md).
-
-- [Архитектура](docs/ru/architecture/overview.md).
-- [Companion USB/BLE](docs/ru/architecture/companion-protocol.md).
-- [План развития](docs/ru/project/roadmap.md).
-- [Инструменты](docs/ru/development/tools.md).
-- [История изменений](CHANGELOG.md).
-- [Вклад в проект](CONTRIBUTING.md), [поддержка](SUPPORT.md), [безопасность](SECURITY.md), [правила сообщества](CODE_OF_CONDUCT.md).
-
-Общий сайт Spark, OS и Flare: [flint.deetech.ru](https://flint.deetech.ru/), исходники — [FlinT-Web](https://github.com/DeeTech-Labs/FlinT-Web). Обсуждения: [Discussions](https://github.com/DeeTech-Labs/FlinT-OS/discussions).
-
----
+[Сайт FlinT](https://flint.deetech.ru/) · [Индекс экосистемы](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/README.md) · [Исходники сайта](https://github.com/DeeTech-Labs/FlinT-Web) · [Обсуждения](https://github.com/DeeTech-Labs/FlinT-OS/discussions)
 
 ## Лицензия
 
-[PolyForm Noncommercial 1.0.0](LICENSE) + [FlinT Community Exception](docs/ru/legal/community-exception.md). Разрешены некоммерческие форки и любительские устройства с компенсацией подтверждённой себестоимости, без прибыли. Коммерческое использование за пределами разрешений требует отдельного соглашения.
-
-[Все условия лицензирования](docs/ru/legal/licensing.md) · [Уведомления о компонентах](NOTICE).
+[PolyForm Noncommercial 1.0.0](LICENSE) + [FlinT Community Exception](docs/ru/legal/community-exception.md). [Полные условия лицензирования](docs/ru/legal/licensing.md) · [Уведомления о компонентах](NOTICE).
 
 ## Участники
 
-Спасибо всем, кто помогает развивать **FlinT OS**: пишет код, проверяет сборки, находит ошибки, улучшает документацию и переводы.
-
-<a href="https://github.com/DeeTech-Labs/FlinT-OS/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=DeeTech-Labs/FlinT-OS" alt="Контрибьюторы FlinT OS"/>
-</a>
-
-<p><sub>FlinT OS · Часть экосистемы FlinT · Разработка DeeTech Labs</sub></p>
+FlinT OS разрабатывает [DeeTech Labs](https://github.com/DeeTech-Labs) вместе с [участниками проекта](https://github.com/DeeTech-Labs/FlinT-OS/graphs/contributors). Спасибо за код, тесты, отчёты об ошибках, документацию и переводы.

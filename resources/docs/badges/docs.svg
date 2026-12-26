@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="141" height="30" viewBox="0 0 141 30" role="img">
+  <title>Docs · Guide</title>
+  <rect x=".5" y=".5" width="140" height="29" rx="7" fill="#1e1e21" stroke="#81634f"/>
+  <path d="M17 12c-2-2-4-2-7-1v9c3-1 5-1 7 1 2-2 4-2 7-1v-9c-3-1-5-1-7 1v9" fill="none" stroke="#feb779" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M69 7v16" stroke="#705342"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="700">
+    <text x="32" y="18.5" fill="#f7e4d2" letter-spacing=".55">DOCS</text>
+    <text x="78" y="18.5" fill="#ffbc83" letter-spacing=".25">GUIDE</text>
+  </g>
+</svg>

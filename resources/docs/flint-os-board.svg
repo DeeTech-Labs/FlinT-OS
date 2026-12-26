@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="420" viewBox="0 0 1240 420" role="img" aria-labelledby="title desc">
+  <title id="title">FlinT OS · Spark system</title>
+  <desc id="desc">An exploded graphite circuit board with amber details, showing Ignite, Core and ESP32-S3 layers beside the FlinT OS wordmark.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#181a1d"/><stop offset=".52" stop-color="#101216"/><stop offset="1" stop-color="#1b1512"/>
+    </linearGradient>
+    <radialGradient id="warm">
+      <stop stop-color="#a65b25" stop-opacity=".25"/><stop offset="1" stop-color="#a65b25" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="screen">
+      <stop stop-color="#493021"/><stop offset=".8" stop-color="#211b1b"/><stop offset="1" stop-color="#17171a"/>
+    </radialGradient>
+    <linearGradient id="board" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#322721"/><stop offset="1" stop-color="#1c1c20"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#a1886c"/><stop offset="1" stop-color="#40372f"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0v28" fill="none" stroke="#eeb282" stroke-opacity=".105"/>
+    </pattern>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".75" fill="#f4ad72" opacity=".25"/>
+    </pattern>
+    <clipPath id="frame"><rect x="1" y="1" width="1238" height="418" rx="22"/></clipPath>
+    <rect id="plane" width="248" height="164" rx="15"/>
+    <rect id="inside" x="9" y="9" width="230" height="146" rx="11"/>
+    <g id="screws">
+      <circle cx="15" cy="15" r="4"/><circle cx="233" cy="15" r="4"/>
+      <circle cx="15" cy="149" r="4"/><circle cx="233" cy="149" r="4"/>
+    </g>
+    <g id="pins">
+      <path d="M0 0v7m9-7v7m9-7v7m9-7v7m9-7v7m9-7v7m9-7v7m9-7v7m9-7v7" stroke="#ca8952" stroke-width="4"/>
+    </g>
+    <g id="flint-mark">
+      <path d="M13 41 2 28 6 15 15 3 19 0 31 15 30 23 23 35 18 43Z" fill="#a19b90"/>
+      <path d="m19 0 5 15-4 13-7 13 5 2 5-8 7-12 1-8Z" fill="#686359"/>
+      <path d="m15 3 4 9-8 15 2 14L2 28l4-13Z" fill="#c9c0b0"/>
+      <path d="m18 43 4-7 1 7 8-4-5 7 9 3-9 1 4 8-7-5-3 9-2-9-8 5 5-8-9-1 10-3-5-7Z" fill="#ffae4d"/>
+      <path d="m27 39 5-7m-2 11 8-5m-8 9 8-1" stroke="#ffae4d" stroke-width="1.1" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path d="M0 0h1240v420H0z" fill="url(#background)"/>
+    <ellipse cx="925" cy="211" rx="360" ry="258" fill="url(#warm)"/>
+    <path d="M607 0h633v420H607z" fill="url(#grid)"/>
+    <path d="M122 419 614 0m-45 420L1062 0M622 420 1115 0" stroke="#dda974" stroke-opacity=".06"/>
+    <path d="M50 58h457m-457 238h429m-429 65h114" fill="none" stroke="#8c7060" stroke-opacity=".6"/>
+    <path d="M50 58h56M50 296h35m-35 65h21" stroke="#f8a95b" stroke-width="2"/>
+    <path d="M599 66v276m0-276 7-7m-7 283 7 7" stroke="#8c7060" stroke-opacity=".65" fill="none"/>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <use href="#flint-mark" transform="translate(50 89) scale(.83)"/>
+      <text x="95" y="112" fill="#ffc085" font-size="15" font-weight="700" letter-spacing="3.2">DEETECH LABS / FIRMWARE</text>
+      <text x="44" y="215" fill="#f7f1e9" font-size="102" font-weight="700" letter-spacing="-4">FlinT <tspan fill="#ffb36b">OS</tspan></text>
+      <text x="53" y="260" fill="#d0c1b6" font-size="25" letter-spacing="1.5">SPARK DEVICE SYSTEM</text>
+      <text x="54" y="336" fill="#ddd1c6" font-size="15" font-weight="700" letter-spacing="3">CORE <tspan fill="#ffab60">/</tspan> IGNITE <tspan fill="#ffab60">/</tspan> COMPANION</text>
+    </g>
+
+    <!-- Spaced rails tie the three schematic layers together. -->
+    <g fill="none" stroke="#faae67" stroke-opacity=".46" stroke-width="1.25" stroke-dasharray="3 5">
+      <path d="M715 105v154m138-82v155m82-295v152m145-73v155"/>
+      <path d="M670 117v198m451-207v203"/>
+    </g>
+    <path d="m726 340 141 61 227-66-125-48Z" fill="#08090b" opacity=".72"/>
+    <g transform="translate(692 178)">
+      <g transform="matrix(1 -.295 .93 .55 0 79)">
+        <use href="#plane" y="13" fill="#161416" stroke="#967051" stroke-width="1.5"/>
+        <use href="#plane" fill="#202025" stroke="#9f7556" stroke-width="1.4"/>
+        <use href="#inside" fill="url(#dots)" stroke="#585056"/>
+        <use href="#screws" fill="#16171a" stroke="#ba895e"/>
+        <path d="M35 29h42v21h108v-15h28M35 134h40v-22h103v22h37M33 81h49m88 0h45" fill="none" stroke="#a76c50" stroke-width="1.55"/>
+        <rect x="85" y="55" width="81" height="53" rx="5" fill="#2b2525" stroke="#b08565" stroke-width="1.2"/>
+        <path d="M96 68h58m-58 11h58m-58 11h49" stroke="#eb9b62" opacity=".78" stroke-width="1.8"/>
+        <path d="M24 52v59m201-59v59" stroke="#6c6060" stroke-width="2.7" stroke-dasharray="2 6"/>
+      </g>
+    </g>
+    <g transform="translate(692 103)">
+      <g transform="matrix(1 -.295 .93 .55 0 79)">
+        <use href="#plane" y="12" fill="#211a18" stroke="#a37453" stroke-width="1.5"/>
+        <use href="#plane" fill="url(#board)" stroke="#e49c65" stroke-width="1.5"/>
+        <use href="#inside" fill="url(#dots)" stroke="#755745"/>
+        <use href="#screws" fill="#171719" stroke="#d4925d"/>
+        <g stroke="#b87544" stroke-width="1.8" fill="none">
+          <path d="M39 31h21l20 21h16m-57-8h15l21 21h21m-59-7h13l23 22h23m-59 14h38l12-13m-50 27h23l18-18h17m-58 33h29l14-17h17"/>
+          <path d="M156 51h17l16-20h25m-59 33h25l19-18h15m-60 32h60m-61 13h25l17 16h19m-61-4h13l20 20h28m-62-10h15l25 24h21"/>
+        </g>
+        <g fill="#e5a26e">
+          <circle cx="37" cy="31" r="2"/><circle cx="37" cy="44" r="2"/><circle cx="37" cy="58" r="2"/>
+          <circle cx="37" cy="94" r="2"/><circle cx="37" cy="108" r="2"/><circle cx="37" cy="123" r="2"/>
+          <circle cx="214" cy="31" r="2"/><circle cx="214" cy="46" r="2"/><circle cx="214" cy="78" r="2"/>
+          <circle cx="214" cy="107" r="2"/><circle cx="214" cy="123" r="2"/><circle cx="214" cy="137" r="2"/>
+        </g>
+        <use href="#pins" transform="translate(89 43)"/><use href="#pins" transform="translate(89 114)"/>
+        <rect x="87" y="50" width="78" height="64" rx="6" fill="#17171a" stroke="#d49664" stroke-width="1.5"/>
+        <rect x="94" y="57" width="64" height="50" rx="4" fill="url(#metal)" opacity=".58"/>
+        <path d="M109 75h35v12h-35zm6-7v18m23-18v18" fill="none" stroke="#f7c18e" stroke-width="1.3"/>
+        <rect x="113" y="145" width="34" height="14" rx="2" fill="#908177" stroke="#d0b49e" stroke-width="1.3"/>
+      </g>
+    </g>
+    <g transform="translate(692 28)">
+      <g transform="matrix(1 -.295 .93 .55 0 79)">
+        <use href="#plane" y="11" fill="#242024" stroke="#9f6d4a" stroke-width="1.4"/>
+        <use href="#plane" fill="url(#screen)" stroke="#ffc284" stroke-width="1.7"/>
+        <use href="#inside" fill="url(#grid)" stroke="#aa714c"/>
+        <use href="#screws" fill="#211a1a" stroke="#e79b5f"/>
+        <path d="M28 49V33h27m138 0h27v16m-192 66v16h27m138 0h27v-16" fill="none" stroke="#ffb875" stroke-width="1.4"/>
+        <g fill="#34251f" stroke="#ae714a" stroke-width="1.5">
+          <rect x="38" y="57" width="42" height="48" rx="5"/>
+          <rect x="168" y="57" width="42" height="48" rx="5"/>
+        </g>
+        <path d="M50 70h18v14H50zm130 13 7-7 5 5 7-8" fill="none" stroke="#e8a274" stroke-width="2"/>
+        <path d="M112 121h27" stroke="#e39961" stroke-width="2"/>
+      </g>
+      <use href="#flint-mark" transform="translate(181 70) scale(.91)"/>
+    </g>
+
+    <g font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" letter-spacing="2.4" fill="#ffbd86">
+      <path d="M1042 71h94m-75 80h75m-70 80h70" stroke="#e38d55" stroke-opacity=".8" fill="none"/>
+      <circle cx="1042" cy="71" r="2.3"/><circle cx="1061" cy="151" r="2.3"/><circle cx="1066" cy="231" r="2.3"/>
+      <text x="1146" y="75">IGNITE</text>
+      <text x="1146" y="155">CORE</text>
+      <text x="1146" y="235">S3</text>
+    </g>
+    <path d="M650 370h538m-538 0 9-9m529 9-9 9" stroke="#a5785f" stroke-opacity=".58" fill="none"/>
+    <g font-family="Arial, Helvetica, sans-serif" font-size="11" letter-spacing="2.6" fill="#af9b8f">
+      <text x="654" y="393">SPARK ARCHITECTURE</text>
+      <text x="1184" y="393" text-anchor="end">ESP32-S3</text>
+    </g>
+  </g>
+  <rect x=".75" y=".75" width="1238.5" height="418.5" rx="22" fill="none" stroke="#997760" stroke-width="1.5"/>
+</svg>

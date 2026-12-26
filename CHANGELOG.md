@@ -52,6 +52,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Reject module assignments to GPIO19 and GPIO20 in `device.toml` before generating board files, preserving the ESP32-S3 USB Serial/JTAG connection used by Companion.
 - Publish verified RTC time and write completion together, without reading the clock a second time after a successful verification.
 - Prevent the hardware worker from sleeping for the maximum timeout when preemption crosses a sensor deadline while computing its wait.
 - Let the next complete scene or recovery screen turn on an initialized ST7789 if the startup fill or display-on command failed, instead of leaving the screen blank until reboot.

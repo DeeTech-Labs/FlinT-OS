@@ -57,8 +57,9 @@ swap_xy = true
 Swapped raw dimensions must match the canvas. Verify mirroring and GPIO against
 the physical board. Validation covers types, unknown fields, ESP32-S3 GPIO ranges,
 duplicate GPIO assignments, dimensions, rotation, GRAM bounds and command lengths.
-It does not validate board wiring, power or board-specific Flash/PSRAM pin
-reservations; hardware verification remains necessary.
+The selector rejects module assignments to GPIO19 (D−) and GPIO20 (D+), which
+Companion uses for [USB Serial/JTAG on ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/api-guides/usb-serial-jtag-console.html#hardware-requirements).
+Check the wiring, power supply and pins reserved for Flash and PSRAM on the physical board.
 
 Canvas dimensions come from the supported panel geometry. Without a display,
 the OS viewport remains 280×240; arbitrary canvas dimensions are not configurable.

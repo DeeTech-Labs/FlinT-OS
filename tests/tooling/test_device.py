@@ -110,6 +110,9 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
             (original.replace("modules.st7789", "modules.unknown"), "unknown"),
             (original + "\n[canvas]\nwidth = 240\nheight = 280\n", "canvas"),
             (original + "\n[modules.cst816]\nraw_size = [240, 280]\npins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }\n", "raw_size"),
+            (original.replace("cs = 10", "cs = 19"), "GPIO19.*USB Serial/JTAG"),
+            (original + "\n[modules.pcf85063]\npins = { sda = 20, scl = 2 }\n",
+             "GPIO20.*USB Serial/JTAG"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config"

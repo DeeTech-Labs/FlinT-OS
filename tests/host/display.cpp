@@ -257,6 +257,96 @@ void shiftTests(flint::Core &core, FlintRender::Canvas &canvas,
     }
 }
 
+void commitTests(flint::Core &core, FlintRender::Canvas &canvas,
+    const std::array<uint16_t, 280 * 240> &expected, bool dualBuffer) {
+    using namespace FlintRender;
+    auto &s = fake();
+    const int allocations = s.allocations;
+    const auto preview = [](const Scene &menu) {
+        Scene combined;
+        combined.resourceRevision = menu.resourceRevision;
+        rect(combined, 0, 0, 280, 240, 0x1082);
+        text(combined, 25, 80, "Clock", 0xff00);
+        for (int i = 0; i < menu.count; ++i) {
+            const auto &op = menu.ops[i];
+            CHECK(combined.add(op, menu.data + op.offset, op.length));
+        }
+        return combined;
+    };
+    const auto commit = [&](const Scene &before, const Scene &menu, size_t bytes) {
+        displayScene(core, before);
+        core.paint(before, canvas);
+        clearTransfers();
+        displayScene(core, menu);
+        core.paint(menu, canvas);
+        CHECK(s.gram == expected && s.allocations == allocations);
+        CHECK(s.pixelBytes == bytes);
+    };
+    Scene menu;
+    rect(menu, 0, 0, 280, 240, 0x0842);
+    rect(menu, 12, 56, 256, 172, 0x2105, 20);
+    text(menu, 25, 100, "Apps", 0xffff);
+    const auto combined = preview(menu);
+    commit(combined, menu, 0);
+    if (dualBuffer) {
+        const auto shifts = shiftedFrames();
+        translate(menu, 10);
+        displayScene(core, menu);
+        core.paint(menu, canvas);
+        CHECK(s.gram == expected && shiftedFrames() == shifts + 1);
+        translate(menu, -10);
+    }
+
+    // Even a matching preview must recheck file-backed icons. With one buffer
+    // the SPI byte count also proves that the paint clip covers both icons.
+    menu.resourceRevision = 7;
+    Op icon;
+    icon.kind = CatalogIcon;
+    icon.x = 116;
+    icon.w = icon.h = 48;
+    icon.color = 0xffff;
+    for (int y : {61, 151}) {
+        icon.y = y;
+        ++icon.extra;
+        CHECK(menu.add(icon));
+        commit(preview(menu), menu, dualBuffer ? 0 : 2 * 48 * (y + 48 - 61));
+    }
+    if (dualBuffer)
+        return;
+    const size_t full = 2 * 280 * 240;
+    const auto original = preview(menu);
+    auto changed = menu;
+    changed.data[0] = 'B';
+    commit(original, changed, full);
+    changed = menu;
+    changed.ops[1].x++;
+    commit(original, changed, full);
+    text(menu, 70, 100, "Text", 0xff00);
+    changed = menu;
+    changed.ops[2].offset = changed.ops[5].offset; // Same data bytes, different binding.
+    commit(preview(menu), changed, full);
+    changed = menu;
+    ++changed.resourceRevision;
+    commit(preview(menu), changed, full);
+    changed.resourceRevision = 0;
+    commit(preview(changed), changed, full);
+    changed = menu;
+    changed.ops[0].kind = Rounded;
+    commit(preview(changed), changed, full);
+    changed = menu;
+    --changed.ops[0].w;
+    commit(preview(changed), changed, full);
+    changed = menu;
+    changed.ops[3].x = 250;
+    commit(preview(changed), changed, full);
+    changed = menu;
+    changed.ops[2].font = 4;
+    commit(preview(changed), changed, full);
+    changed = menu;
+    changed.ops[3].kind = ResourceImage;
+    commit(preview(changed), changed, full);
+}
+
 void displayTests() {
     auto &s = fake();
     CHECK(FLINT_HAS_BACKLIGHT && FLINT_BACKLIGHT_OUTPUT == 15);
@@ -593,6 +683,7 @@ void displayTests() {
     CHECK(fixedWindows == 3 && s.pixelBytes == 3 * 12 * 132 * 2);
 
     shiftTests(core, canvas, expected);
+    commitTests(core, canvas, expected, true);
 
     // Loss of just the optional PSRAM copy must not consume internal heap or disable updates.
     s.failAllocationAt = s.allocations + 2;
@@ -607,6 +698,7 @@ void displayTests() {
     displayScene(core, drawer);
     CHECK(s.gram == expected && s.pixelBytes == 270 * 240 * 2);
     const auto fallbackBytes = swipe(false);
+    commitTests(core, canvas, expected, false);
     std::cout << "30 menu frames: " << swipeBytes << " SPI pixel bytes vs " << fallbackBytes
               << " with a single dirty rectangle\n";
     CHECK(swipeBytes < fallbackBytes / 2);

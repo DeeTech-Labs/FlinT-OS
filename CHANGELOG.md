@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Prepare the built-in Apps preview while Spark is idle with IgniteSDK `b214d7a`. Repaint just the icon region when the final launcher scene matches the visible preview.
 - Prepare the first two Apps icons between frames on Spark with IgniteSDK `fb80cbf`. Defer each check while touch, input or scheduled work needs attention.
 - Reduce Spark slide latency by reusing the DMA stripe during comparisons and grouping changed pixels into up to eight SPI windows. Pin IgniteSDK `288afbc` for clipped icon reads, immutable factory icon reuse and a smoother finish when opening Apps. Accept fresh taps during launcher activation while keeping held contacts bound to their original generation.
 - Pin IgniteSDK `5a5e81c` for swipe home from the bottom edge, optional clock seconds, instant panel changes in Reduce motion mode and faster service lookups. The built-in clock no longer takes up a tile in Apps. Update the firmware and generated factory partition together.

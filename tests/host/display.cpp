@@ -28,7 +28,8 @@ struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
     bool failBacklight{};
     int backlightCalls{}, backlightAtTransfer{};
-    int failTransfer{}, attempts{}, allocations{}, frees{}, busFrees{}, deviceRemovals{};
+    int failTransfer{}, attempts{}, allocations{}, failAllocationAt{}, frees{}, busFrees{},
+        deviceRemovals{};
     int command{}, x0{}, x1{}, y0{}, y1{}, x{}, y{};
     size_t pixelBytes{}, pixelWrites{};
     spi_bus_config_t busConfig{};
@@ -135,6 +136,97 @@ void driverTests() {
     CHECK(s.busFrees == frees + 1 && !s.bus);
     s.failDevice = false;
 }
+uint64_t shiftedFrames() {
+    flint::Values values;
+    displayDiagnostics(values);
+    return std::stoull(values.at("display_shifted"));
+}
+
+void translate(FlintRender::Scene &scene, int dx) {
+    for (int i = 1; i < scene.count; ++i)
+        scene.ops[i].x += dx;
+}
+
+void shiftTests(flint::Core &core, FlintRender::Canvas &canvas,
+    const std::array<uint16_t, 280 * 240> &expected) {
+    auto &s = fake();
+    const int allocations = s.allocations;
+    FlintRender::Scene scene;
+    scene.resourceRevision = 7;
+    FlintRender::rect(scene, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(scene, -20, 30, 85, 170, 0xf800, 18);
+    FlintRender::text(scene, 29, 72, "Clock", 0xffff, FlintRender::Body, true);
+    FlintRender::rect(scene, 94, 0, 280, 240, 0x2105);
+    FlintRender::text(scene, 263, 62, "FlinT", 0xffff);
+    std::array<uint8_t, 32> bits{};
+    bits.fill(0x5a);
+    FlintRender::bitmap(scene, 106, 143, bits.data(), 3, 0x07e0);
+    FlintRender::Op icon;
+    icon.kind = FlintRender::CatalogIcon;
+    icon.x = 244;
+    icon.y = 150;
+    icon.w = icon.h = 48;
+    icon.extra = 1;
+    icon.color = 0xffff;
+    CHECK(scene.add(icon));
+    displayScene(core, scene);
+    const auto checkMove = [&](int dx, bool reused) {
+        const auto shifts = shiftedFrames();
+        translate(scene, dx);
+        core.paint(scene, canvas);
+        clearTransfers();
+        displayScene(core, scene);
+        CHECK(s.gram == expected && s.allocations == allocations);
+        CHECK(shiftedFrames() == shifts + reused);
+    };
+    // Scroll in both directions, including sub-glyph shifts and partially visible icons.
+    for (int dx : {-1, -32, -41, 63, 9, 2})
+        checkMove(dx, true);
+
+    scene.data[0] = 'B';
+    checkMove(15, false);
+    scene.ops[0].color ^= 0xffff;
+    checkMove(-15, false);
+    scene.ops[1].x += 1;
+    checkMove(17, false);
+    scene.ops[2].inkX += 1;
+    checkMove(-17, false);
+    ++scene.resourceRevision; // A failed icon decode requires a fresh paint.
+    checkMove(13, false);
+    checkMove(-13, true);
+    checkMove(145, false);
+    checkMove(-145, false);
+    scene.resourceRevision = 0; // Catalog icons without an invalidation signal.
+    checkMove(-3, false);
+    checkMove(3, false);
+    scene.resourceRevision = 9;
+    scene.ops[0].kind = FlintRender::Rounded; // Even a zero-radius non-Rect is excluded.
+    checkMove(-4, false);
+    checkMove(4, false);
+    scene.ops[0].kind = FlintRender::Rect;
+    checkMove(1, false);
+    checkMove(-1, true);
+
+    // A transfer failure must also invalidate the source for the next move.
+    clearTransfers();
+    s.failTransfer = 6;
+    translate(scene, 15);
+    displayScene(core, scene);
+    s.failTransfer = 0;
+    checkMove(-15, false);
+    CHECK(s.pixelBytes == 280 * 240 * 2);
+    checkMove(9, true);
+
+    scene.ops[2].font = 4;
+    checkMove(-9, false);
+    checkMove(9, false);
+    scene.ops[2].font = FlintRender::Body;
+    scene.ops[scene.count - 1].kind = FlintRender::ResourceImage;
+    scene.ops[scene.count - 1].x = 320;
+    checkMove(-9, false);
+    checkMove(9, false);
+}
+
 void displayTests() {
     auto &s = fake();
     CHECK(FLINT_HAS_BACKLIGHT && FLINT_BACKLIGHT_OUTPUT == 15);
@@ -333,6 +425,121 @@ void displayTests() {
             CHECK(s.transfers[i].bytes.size() % 4 == 0);
         CHECK(s.allocations == denseAllocations);
     }
+
+    // A sliding panel changes a narrow strip even though its bounds are almost full-screen.
+    FlintRender::Scene drawer;
+    FlintRender::rect(drawer, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(drawer, 40, 0, 240, 240, 0x2105);
+    displayScene(core, drawer);
+    drawer.ops[1].x = 20;
+    drawer.ops[1].w = 260;
+    core.paint(drawer, canvas);
+    clearTransfers();
+    displayScene(core, drawer);
+    CHECK(s.gram == expected && s.allocations == denseAllocations);
+    std::cout << "Sliding panel: " << s.pixelBytes << " SPI pixel bytes, " << s.pixelWrites
+              << " writes\n";
+    CHECK(s.pixelBytes == 20 * 240 * 2 && s.pixelWrites == 3);
+
+    // Slide both ways, with moving labels and icons over a constant panel background.
+    // Verify each frame against a full repaint, including the final partial band.
+    const auto swipe = [&](bool reuse) {
+        const int initialAllocations = s.allocations;
+        size_t bytes = 0;
+        uint64_t first = 0;
+        for (int step = 0; step <= 30; ++step) {
+            const int x = 5 * std::abs(step - 15);
+            FlintRender::Scene menu;
+            FlintRender::rect(menu, 0, 0, 280, 240, 0x0842);
+            FlintRender::rect(menu, x, 1, 280, 239, 0x2105);
+            for (int y : {16, 96, 176}) {
+                FlintRender::rect(menu, x + 12, y, 17, 19, 0x07e0);
+                FlintRender::text(menu, x + 36, y + 16, "FlinT", 0xffff);
+            }
+            core.paint(menu, canvas);
+            clearTransfers();
+            displayScene(core, menu);
+            CHECK(s.gram == expected && s.allocations == initialAllocations);
+            if (step)
+                bytes += s.pixelBytes;
+            else
+                first = shiftedFrames();
+        }
+        CHECK(shiftedFrames() == first + (reuse ? 30 : 0));
+        return bytes;
+    };
+    const auto swipeBytes = swipe(true);
+
+    // The underlying operation changes but the panel is fully covered.
+    FlintRender::rect(drawer, 0, 0, 280, 240, 0x2105);
+    displayScene(core, drawer);
+    drawer.ops[1].x = 10;
+    drawer.ops[1].color = 0x07e0;
+    core.paint(drawer, canvas);
+    clearTransfers();
+    displayScene(core, drawer);
+    CHECK(s.transfers.empty() && s.gram == expected);
+
+    // Two non-overlapping updates at opposite corners, including a short last band.
+    FlintRender::Scene corners;
+    FlintRender::rect(corners, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(corners, 1, 1, 13, 9, 0x07e0);
+    FlintRender::rect(corners, 271, 237, 9, 3, 0x07e0);
+    displayScene(core, corners);
+    const auto changeCorners = [&] {
+        corners.ops[1].color ^= 0xffff;
+        corners.ops[2].color ^= 0xffff;
+        core.paint(corners, canvas);
+        clearTransfers();
+        displayScene(core, corners);
+    };
+    changeCorners();
+    CHECK(s.gram == expected && s.transfers.size() == 12 && s.pixelWrites == 2);
+    CHECK(s.pixelBytes <= (13 * 12 + 9 * 6) * 2);
+    // A failure in the second window must invalidate the entire comparison buffer,
+    // even when the first window already made it to GRAM.
+    for (const int failure : {7, 12}) {
+        s.failTransfer = failure;
+        changeCorners();
+        CHECK(s.gram != expected && s.pixelBytes > 280 * 240 * 2);
+        s.failTransfer = 0;
+        clearTransfers();
+        displayScene(core, corners);
+        CHECK(s.gram == expected && s.pixelBytes == 280 * 240 * 2);
+    }
+
+    // Pathological fragmentation falls back to one window instead of per-band commands.
+    FlintRender::Scene scattered;
+    FlintRender::rect(scattered, 0, 0, 280, 240, 0x0842);
+    for (int i = 0; i < 9; ++i)
+        FlintRender::rect(scattered, i % 2 ? 271 : 0, i * 28, 9, 3, 0x07e0);
+    displayScene(core, scattered);
+    for (int i = 1; i < scattered.count; ++i)
+        scattered.ops[i].color = 0xf800;
+    core.paint(scattered, canvas);
+    clearTransfers();
+    displayScene(core, scattered);
+    CHECK(s.gram == expected && s.transfers.size() == 5 + s.pixelWrites);
+    CHECK(s.pixelBytes == 280 * 227 * 2 && s.allocations == denseAllocations);
+
+    shiftTests(core, canvas, expected);
+
+    // Loss of just the optional PSRAM copy must not consume internal heap or disable updates.
+    s.failAllocationAt = s.allocations + 2;
+    displayBegin();
+    CHECK(s.allocations == s.failAllocationAt);
+    s.failAllocationAt = 0;
+    drawer.count = 2;
+    displayScene(core, drawer);
+    drawer.ops[1].x = 20;
+    core.paint(drawer, canvas);
+    clearTransfers();
+    displayScene(core, drawer);
+    CHECK(s.gram == expected && s.pixelBytes == 270 * 240 * 2);
+    const auto fallbackBytes = swipe(false);
+    std::cout << "30 menu frames: " << swipeBytes << " SPI pixel bytes vs " << fallbackBytes
+              << " with a single dirty rectangle\n";
+    CHECK(swipeBytes < fallbackBytes / 2);
 }
 } // namespace
 
@@ -435,7 +642,8 @@ void *heap_caps_malloc(size_t size, uint32_t caps) {
     auto &s = fake();
     ++s.allocations;
     CHECK(size == 280 * 240 * 2);
-    if (s.failAllocation || (s.noPsram && (caps & MALLOC_CAP_SPIRAM)))
+    if (s.failAllocation || s.allocations == s.failAllocationAt ||
+        (s.noPsram && (caps & MALLOC_CAP_SPIRAM)))
         return nullptr;
     return std::malloc(size);
 }

@@ -24,6 +24,9 @@ struct PixelDeleter {
     }
 };
 std::unique_ptr<uint16_t, PixelDeleter> pixels;
+// Optional PSRAM scratch. Holds the previous pixels inside the dirty area
+// during comparison; the rest need not match GRAM between frames.
+std::unique_ptr<uint16_t, PixelDeleter> prior;
 // The old scene is consumed before any transfer starts. Reuse its storage for
 // the DMA stripe, then reconstruct the scene only after the complete frame succeeds.
 // This stays internal and available to recovery even without a framebuffer.
@@ -46,8 +49,142 @@ static_assert(FullRows > 0);
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
-uint64_t frames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
+uint64_t frames{}, shiftedFrames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
 uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
+
+using FlintRender::Bounds;
+struct Windows {
+    std::array<Bounds, 8> regions{};
+    size_t count{};
+};
+
+int area(Bounds b) {
+    return b.w * b.h;
+}
+
+bool solidBackground(const FlintRender::Scene &scene) {
+    const auto &op = scene.ops[0];
+    return scene.valid && scene.count && op.kind == FlintRender::Rect && op.x == 0 && op.y == 0 &&
+        op.w == Width && op.h == Height;
+}
+
+// Edge transitions keep the background fixed and move every other operation
+// by exactly the same amount. Compare fields explicitly, never struct padding.
+int horizontalShift(const FlintRender::Scene &before, const FlintRender::Scene &after) {
+    using namespace FlintRender;
+    if (!before.valid || before.width != after.width || before.height != after.height ||
+        before.resourceRevision != after.resourceRevision || before.count != after.count ||
+        after.count < 2 || after.count > MaxOps || before.used != after.used ||
+        after.used > MaxData || std::memcmp(before.data, after.data, after.used))
+        return 0;
+    const int dx = after.ops[1].x - before.ops[1].x;
+    if (!dx || dx < -Width / 2 || dx > Width / 2)
+        return 0;
+    for (int i = 0; i < after.count; ++i) {
+        const auto &a = before.ops[i], &b = after.ops[i];
+        if (a.kind != b.kind || a.font != b.font || a.x + (i ? dx : 0) != b.x || a.y != b.y ||
+            a.w != b.w || a.h != b.h || a.color != b.color || a.offset != b.offset ||
+            a.length != b.length || a.extra != b.extra || a.inkX != b.inkX || a.inkY != b.inkY ||
+            a.inkW != b.inkW || a.inkH != b.inkH || b.offset + b.length > after.used)
+            return 0;
+        if (b.kind == Rect || b.kind == Rounded || b.kind == Line || b.kind == Bitmap ||
+            (b.kind == Text && b.font <= Brand) ||
+            (b.kind == CatalogIcon && after.resourceRevision))
+            continue;
+        return 0;
+    }
+    return dx;
+}
+
+// Preserve only the smaller part of the frame. An opaque first operation
+// makes the entire paint clip independent of the old contents of its buffer.
+bool preparePixels(const FlintRender::Scene &scene, Bounds &clip) {
+    const auto copy = [](Bounds region, int dx = 0) {
+        if (!region.w || !region.h)
+            return;
+        for (int y = region.y; y < region.y + region.h; ++y) {
+            const int offset = y * Width + region.x;
+            std::memcpy(
+                prior.get() + offset + dx, pixels.get() + offset, region.w * sizeof(uint16_t));
+        }
+    };
+    if (area(clip) <= Width * Height / 2 || !solidBackground(scene)) {
+        copy(clip);
+        return false;
+    }
+    const int dx = horizontalShift(scratch.previous, scene);
+    if (dx) {
+        const int exposed = dx > 0 ? dx : -dx;
+        copy({std::max(0, -dx), 0, Width - exposed, Height}, dx);
+        clip = {dx > 0 ? 0 : Width - exposed, 0, exposed, Height};
+    } else {
+        const int right = clip.x + clip.w, bottom = clip.y + clip.h;
+        copy({0, 0, Width, clip.y});
+        copy({0, bottom, Width, Height - bottom});
+        copy({0, clip.y, clip.x, clip.h});
+        copy({right, clip.y, Width - right, clip.h});
+    }
+    pixels.swap(prior);
+    return dx != 0;
+}
+
+// Find the outermost changed pixels of a horizontal band. Compare only the
+// columns not yet covered. Dense changes usually finish on the first row.
+Bounds changedBand(Bounds band) {
+    int left = band.w, right = 0;
+    for (int y = band.y; y < band.y + band.h; ++y) {
+        const int offset = y * Width + band.x;
+        const auto *before = prior.get() + offset, *after = pixels.get() + offset;
+        if (left && std::memcmp(before, after, left * sizeof(uint16_t))) {
+            int x = 0;
+            while (x < left && before[x] == after[x])
+                ++x;
+            left = x;
+        }
+        if (left == band.w)
+            continue;
+        if (right < band.w &&
+            std::memcmp(before + right, after + right, (band.w - right) * sizeof(uint16_t))) {
+            int x = band.w;
+            while (x > right && before[x - 1] == after[x - 1])
+                --x;
+            right = x;
+        }
+        if (left == 0 && right == band.w)
+            break;
+    }
+    return {band.x + left, band.y, std::max(0, right - left), band.h};
+}
+
+Windows planWindows(Bounds dirty) {
+    // Five transfers per CASET/RASET/RAMWR. Allow ~205 us per extra window
+    // at 40 MHz, and require at least 20% savings to justify fragmentation.
+    constexpr int windowCost = 512;
+    Windows plan;
+    int cost = 0;
+    for (int y = dirty.y; y < dirty.y + dirty.h; y += FullRows) {
+        auto band = changedBand({dirty.x, y, dirty.w, std::min(FullRows, dirty.y + dirty.h - y)});
+        if (!band.w)
+            continue;
+        if (plan.count) {
+            const auto last = plan.regions[plan.count - 1];
+            const int left = std::min(last.x, band.x);
+            const int right = std::max(last.x + last.w, band.x + band.w);
+            const Bounds merged{left, last.y, right - left, band.y + band.h - last.y};
+            if (area(merged) <= area(last) + area(band) + windowCost) {
+                cost -= area(last);
+                --plan.count;
+                band = merged;
+            } else
+                cost += windowCost;
+        }
+        cost += area(band);
+        if (plan.count == plan.regions.size() || cost * 5 >= area(dirty) * 4)
+            return {{dirty}, 1};
+        plan.regions[plan.count++] = band;
+    }
+    return plan;
+}
 
 uint16_t *beginRows() {
     havePrevious = false;
@@ -112,8 +249,8 @@ void recoveryTextStripe(
         }
         if (baseline + lineHeight - ascent > bottom)
             break;
-        stripe.label(x, baseline - y, bytes + start, cursor - start, color, FlintRender::Body,
-            false);
+        stripe.label(
+            x, baseline - y, bytes + start, cursor - start, color, FlintRender::Body, false);
         x += glyph.advance;
     }
 }
@@ -123,6 +260,7 @@ void displayBegin() {
     havePrevious = false;
     displayEnabled = false;
     pixels.reset();
+    prior.reset();
     if (!check(panel.begin()))
         return;
     if (fillBackground())
@@ -133,7 +271,10 @@ void displayBegin() {
     // Prefer PSRAM when present. DMA staging always remains internal.
     pixels.reset(static_cast<uint16_t *>(
         heap_caps_malloc(Width * Height * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
-    if (!pixels)
+    if (pixels)
+        prior.reset(static_cast<uint16_t *>(
+            heap_caps_malloc(Width * Height * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+    else
         pixels.reset(static_cast<uint16_t *>(
             heap_caps_malloc(Width * Height * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
     if (!pixels)
@@ -151,39 +292,49 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
                                     : FlintRender::Bounds{0, 0, Width, Height};
     if (dirty.w <= 0 || dirty.h <= 0)
         return;
+    const auto prepareStart = esp_timer_get_time();
+    const bool compare = havePrevious && prior && area(dirty) > 4096;
+    auto clip = dirty;
+    const bool shifted = compare && preparePixels(scene, clip);
     FlintRender::Canvas canvas(pixels.get(), Width, Height, true);
-    canvas.clip = dirty;
+    canvas.clip = clip;
     const auto rasterStart = esp_timer_get_time();
     core.paint(scene, canvas);
     maxRasterUs = std::max(maxRasterUs, uint64_t(esp_timer_get_time() - rasterStart));
     ++frames;
+    const auto planStart = esp_timer_get_time();
+    const auto plan = compare ? planWindows(dirty) : Windows{{dirty}, 1};
+    uint64_t spiUs = 0, copyUs = (rasterStart - prepareStart) + (esp_timer_get_time() - planStart);
     auto *dmaRow = beginRows();
-    auto spiStart = esp_timer_get_time();
-    if (!check(panel.setWindow(dirty.x, dirty.y, dirty.w, dirty.h))) {
-        displayRecovery("Display transfer failed");
-        return;
-    }
-    uint64_t spiUs = esp_timer_get_time() - spiStart, copyUs = 0;
-    const int maxRows = stripeRows(dirty.w);
-    for (int y = dirty.y; y < dirty.y + dirty.h;) {
-        const auto copyStart = esp_timer_get_time();
-        const auto rows = std::min(maxRows, dirty.y + dirty.h - y);
-        if (dirty.x == 0 && dirty.w == Width)
-            std::memcpy(dmaRow, pixels.get() + y * Width, rows * dirty.w * 2);
-        else
-            for (int row = 0; row < rows; ++row)
-                std::memcpy(dmaRow + row * dirty.w, pixels.get() + (y + row) * Width + dirty.x,
-                    dirty.w * 2);
-        copyUs += esp_timer_get_time() - copyStart;
-        spiStart = esp_timer_get_time();
-        if (!check(panel.writePixels({dmaRow, size_t(dirty.w * rows)}))) {
+    for (size_t i = 0; i < plan.count; ++i) {
+        const auto window = plan.regions[i];
+        auto spiStart = esp_timer_get_time();
+        if (!check(panel.setWindow(window.x, window.y, window.w, window.h))) {
             displayRecovery("Display transfer failed");
             return;
         }
         spiUs += esp_timer_get_time() - spiStart;
-        transferredPixels += dirty.w * rows;
-        y += rows;
-        ++pixelTransfers;
+        const int maxRows = stripeRows(window.w);
+        for (int y = window.y; y < window.y + window.h;) {
+            const auto copyStart = esp_timer_get_time();
+            const int rows = std::min(maxRows, window.y + window.h - y);
+            if (window.w == Width)
+                std::memcpy(dmaRow, pixels.get() + y * Width, rows * Width * 2);
+            else
+                for (int row = 0; row < rows; ++row)
+                    std::memcpy(dmaRow + row * window.w,
+                        pixels.get() + (y + row) * Width + window.x, window.w * 2);
+            copyUs += esp_timer_get_time() - copyStart;
+            spiStart = esp_timer_get_time();
+            if (!check(panel.writePixels({dmaRow, size_t(window.w * rows)}))) {
+                displayRecovery("Display transfer failed");
+                return;
+            }
+            spiUs += esp_timer_get_time() - spiStart;
+            transferredPixels += window.w * rows;
+            y += rows;
+            ++pixelTransfers;
+        }
     }
     totalCopyUs += copyUs;
     totalSpiUs += spiUs;
@@ -193,6 +344,7 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
         return;
     std::construct_at(&scratch.previous, scene);
     havePrevious = true;
+    shiftedFrames += shifted;
 }
 
 void displayRecovery(const char *message) {
@@ -217,6 +369,7 @@ void displayRecovery(const char *message) {
 
 void displayDiagnostics(flint::Values &values) {
     values["display_frames"] = std::to_string(frames);
+    values["display_shifted"] = std::to_string(shiftedFrames);
     values["display_errors"] = std::to_string(errors);
     values["display_recoveries"] = std::to_string(recoveries);
     values["raster_max_us"] = std::to_string(maxRasterUs);

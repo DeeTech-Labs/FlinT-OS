@@ -15,6 +15,9 @@ public:
     void sample(bool valid, bool down, int x, int y, uint64_t generation, uint64_t at, Post post,
         void *context);
     void flush(uint64_t generation, uint64_t at, Post post, void *context);
+    bool busy() const {
+        return contact_ || suppressed_ || cancel_;
+    }
     bool pending() const {
         return cancel_;
     }

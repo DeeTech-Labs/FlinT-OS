@@ -108,6 +108,14 @@ TouchQueueStats touchQueueStats() {
     portEXIT_CRITICAL(&lock);
     return stats;
 }
+void touchPublishGeneration() {
+    const auto current = coreRuntimeGeneration();
+    if (generation == current) // Only Core writes generation.
+        return;
+    portENTER_CRITICAL(&lock);
+    generation = current;
+    portEXIT_CRITICAL(&lock);
+}
 void touchMaintain() {
     const auto at = uint64_t(esp_timer_get_time() / 1000);
     const auto current = coreRuntimeGeneration();
@@ -123,9 +131,13 @@ void touchMaintain() {
         state.sample(false, false, 0, 0, current, at, post, nullptr);
     for (size_t i = 0; i < size; ++i) {
         const auto &record = batch[i];
-        if (record.generation != current) {
-            // Old records precede current input in the FIFO. After flush(), a valid idle
-            // (including the startup probe) only clears suppression, never posts an up.
+        // A single worker queues every old report before any current one. After flush(),
+        // an old report can only continue a down already accepted by the new Launcher,
+        // even if the last I2C read finishes after the first drain.
+        if (record.generation != current && !state.delivered() &&
+            (lost || !record.valid || !record.down ||
+                !coreContinuesLauncherTouch(record.generation, record.at))) {
+            // A stale idle (including the startup probe) only clears suppression.
             state.sample(record.valid && !record.down, false, 0, 0, current, at, post, nullptr);
             continue;
         }
@@ -135,7 +147,6 @@ void touchMaintain() {
 }
 void touchInterrupt() {} // IRQ is owned by the hardware worker.
 uint64_t touchNextWake() {
-    // Core is the only writer. If tick switched runtimes after the last drain,
-    // run touchMaintain once to publish the new generation before sleeping.
+    // Also cover runtime changes outside tick, including startup.
     return state.pending() || generation != coreRuntimeGeneration() ? 0 : UINT64_MAX;
 }

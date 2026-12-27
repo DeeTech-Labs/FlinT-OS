@@ -15,7 +15,16 @@ Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` a
 The logical viewport stays 280×240. The CST816 interrupt wakes the hardware worker,
 which reads coordinates over the shared I2C bus and notifies Core. The Core owner
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
+Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
+the first frame already belong to the newly opened application.
 With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](../../../platform/docs/en/ARCHITECTURE.md).
+
+The first tap on the built-in Apps panel can start while Core launches the menu
+shown in the preview. Before the next `tick`, Core checks the generation and contact
+start time. A queued touch from the previous generation is eligible only when Core
+confirms the transition to that same, fully visible menu. A held finger from the
+previous screen or a release on its own cannot trigger a tap. Queue overflow prevents
+the remaining reports from the previous generation from crossing this boundary.
 
 The adapter serves one pointer, captures generation on down, and suppresses held contact after application changes until release. Stationary samples do not generate events. Read/coordinate errors cancel contact; queue saturation retries only cancel with its original generation. Active reads have a minimum 16 ms interval; idle waits for IRQ. An I2C error or three consecutive invalid samples disable the controller until restart. `touch_ready` reports current controller readiness; `CapTouchEvents`/`CapInteractiveUi` describe API support rather than hardware presence.
 

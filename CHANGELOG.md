@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Reduce Spark slide latency by reusing the DMA stripe during comparisons and grouping changed pixels into up to eight SPI windows. Pin IgniteSDK `288afbc` for clipped icon reads, immutable factory icon reuse and a smoother finish when opening Apps. Accept fresh taps during launcher activation while keeping held contacts bound to their original generation.
 - Pin IgniteSDK `5a5e81c` for swipe home from the bottom edge, optional clock seconds, instant panel changes in Reduce motion mode and faster service lookups. The built-in clock no longer takes up a tile in Apps. Update the firmware and generated factory partition together.
 - Reuse pixels on horizontal transitions and send fewer unchanged pixels over SPI. A second frame uses 134,400 bytes of PSRAM when available. The previous rendering path remains available without it.
 - Use the onboard display, touch, IMU, RTC, battery ADC, backlight, buzzer and buttons by default on [FlinT Spark](docs/en/hardware/spark.md). Regenerate local SDK configuration for 16 MiB flash and octal PSRAM. Partition offsets and background limits are unchanged.

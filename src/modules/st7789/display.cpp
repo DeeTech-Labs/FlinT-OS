@@ -24,8 +24,8 @@ struct PixelDeleter {
     }
 };
 std::unique_ptr<uint16_t, PixelDeleter> pixels;
-// Optional PSRAM scratch. Holds the previous pixels inside the dirty area
-// during comparison; the rest need not match GRAM between frames.
+// Optional PSRAM scratch. Holds either the old dirty area for comparison or
+// the newly exposed edge of a horizontal shift.
 std::unique_ptr<uint16_t, PixelDeleter> prior;
 // The old scene is consumed before any transfer starts. Reuse its storage for
 // the DMA stripe, then reconstruct the scene only after the complete frame succeeds.
@@ -54,7 +54,8 @@ uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
 
 using FlintRender::Bounds;
 struct Windows {
-    std::array<Bounds, 8> regions{};
+    static constexpr size_t Limit = 8;
+    std::array<Bounds, Limit + 1> regions{}; // One pending band while choosing a merge.
     size_t count{};
 };
 
@@ -96,45 +97,44 @@ int horizontalShift(const FlintRender::Scene &before, const FlintRender::Scene &
     return dx;
 }
 
-// Preserve only the smaller part of the frame. An opaque first operation
+// On a slide, paint just the exposed edge into prior and return the signed shift.
+// Otherwise preserve the smaller part of the frame. An opaque first operation
 // makes the entire paint clip independent of the old contents of its buffer.
-bool preparePixels(const FlintRender::Scene &scene, Bounds &clip) {
-    const auto copy = [](Bounds region, int dx = 0) {
+int preparePixels(const FlintRender::Scene &scene, Bounds &clip) {
+    const auto copy = [](Bounds region) {
         if (!region.w || !region.h)
             return;
         for (int y = region.y; y < region.y + region.h; ++y) {
             const int offset = y * Width + region.x;
-            std::memcpy(
-                prior.get() + offset + dx, pixels.get() + offset, region.w * sizeof(uint16_t));
+            std::memcpy(prior.get() + offset, pixels.get() + offset, region.w * sizeof(uint16_t));
         }
     };
     if (area(clip) <= Width * Height / 2 || !solidBackground(scene)) {
         copy(clip);
-        return false;
+        return 0;
     }
     const int dx = horizontalShift(scratch.previous, scene);
     if (dx) {
         const int exposed = dx > 0 ? dx : -dx;
-        copy({std::max(0, -dx), 0, Width - exposed, Height}, dx);
         clip = {dx > 0 ? 0 : Width - exposed, 0, exposed, Height};
-    } else {
-        const int right = clip.x + clip.w, bottom = clip.y + clip.h;
-        copy({0, 0, Width, clip.y});
-        copy({0, bottom, Width, Height - bottom});
-        copy({0, clip.y, clip.x, clip.h});
-        copy({right, clip.y, Width - right, clip.h});
+        return dx;
     }
+    const int right = clip.x + clip.w, bottom = clip.y + clip.h;
+    copy({0, 0, Width, clip.y});
+    copy({0, bottom, Width, Height - bottom});
+    copy({0, clip.y, clip.x, clip.h});
+    copy({right, clip.y, Width - right, clip.h});
     pixels.swap(prior);
-    return dx != 0;
+    return 0;
 }
 
 // Find the outermost changed pixels of a horizontal band. Compare only the
 // columns not yet covered. Dense changes usually finish on the first row.
-Bounds changedBand(Bounds band) {
+Bounds changedBand(Bounds band, const uint16_t *previous, const uint16_t *next) {
     int left = band.w, right = 0;
-    for (int y = band.y; y < band.y + band.h; ++y) {
+    for (int y = 0; y < band.h; ++y) {
         const int offset = y * Width + band.x;
-        const auto *before = prior.get() + offset, *after = pixels.get() + offset;
+        const auto *before = previous + offset, *after = next + offset;
         if (left && std::memcmp(before, after, left * sizeof(uint16_t))) {
             int x = 0;
             while (x < left && before[x] == after[x])
@@ -156,32 +156,119 @@ Bounds changedBand(Bounds band) {
     return {band.x + left, band.y, std::max(0, right - left), band.h};
 }
 
-Windows planWindows(Bounds dirty) {
-    // Five transfers per CASET/RASET/RAMWR. Allow ~205 us per extra window
-    // at 40 MHz, and require at least 20% savings to justify fragmentation.
-    constexpr int windowCost = 512;
-    Windows plan;
-    int cost = 0;
-    for (int y = dirty.y; y < dirty.y + dirty.h; y += FullRows) {
-        auto band = changedBand({dirty.x, y, dirty.w, std::min(FullRows, dirty.y + dirty.h - y)});
-        if (!band.w)
-            continue;
-        if (plan.count) {
-            const auto last = plan.regions[plan.count - 1];
-            const int left = std::min(last.x, band.x);
-            const int right = std::max(last.x + last.w, band.x + band.w);
-            const Bounds merged{left, last.y, right - left, band.y + band.h - last.y};
-            if (area(merged) <= area(last) + area(band) + windowCost) {
-                cost -= area(last);
-                --plan.count;
-                band = merged;
-            } else
-                cost += windowCost;
+void shiftRows(
+    int height, int dx, const uint16_t *frame, const uint16_t *edgePixels, uint16_t *rows) {
+    // A horizontal shift never reads a different row. Assemble the whole band
+    // before updating any of its source pixels.
+    const int width = dx > 0 ? dx : -dx;
+    const int edge = dx > 0 ? 0 : Width - width;
+    const int from = std::max(0, -dx), to = std::max(0, dx);
+    for (int y = 0; y < height; ++y) {
+        const int offset = y * Width;
+        std::memcpy(rows + offset + to, frame + offset + from, (Width - width) * sizeof(uint16_t));
+        std::memcpy(rows + offset + edge, edgePixels + offset + edge, width * sizeof(uint16_t));
+    }
+}
+
+Bounds updateShifted(Bounds band, uint16_t *frame, const uint16_t *rows) {
+    const auto changed = changedBand(band, frame, rows);
+    if (changed.w) {
+        for (int y = 0; y < band.h; ++y) {
+            const int offset = y * Width + changed.x;
+            std::memcpy(frame + offset, rows + offset, changed.w * sizeof(uint16_t));
         }
-        cost += area(band);
-        if (plan.count == plan.regions.size() || cost * 5 >= area(dirty) * 4)
-            return {{dirty}, 1};
-        plan.regions[plan.count++] = band;
+    }
+    return changed;
+}
+
+// Five transfers per CASET/RASET/RAMWR. Allow ~205 us per extra window at 40 MHz.
+constexpr int WindowCost = 512;
+
+// A ninth span forces a merge. Once all bands are in, merge only when the
+// extra pixels cost less than another window. Unsplit bands stay in Y order.
+bool mergeCheapest(Windows &plan, bool split) {
+    int least = Width * Height + 1;
+    size_t first = 0, second = 0;
+    Bounds combined{};
+    for (size_t j = 1; j < plan.count; ++j) {
+        const auto b = plan.regions[j];
+        for (size_t i = split ? 0 : j - 1; i < j; ++i) {
+            const auto a = plan.regions[i];
+            const int left = std::min(a.x, b.x), right = std::max(a.x + a.w, b.x + b.w);
+            const int top = std::min(a.y, b.y), bottom = std::max(a.y + a.h, b.y + b.h);
+            const Bounds joined{left, top, right - left, bottom - top};
+            const int extra = area(joined) - area(a) - area(b);
+            if (extra < least) {
+                least = extra;
+                first = i;
+                second = j;
+                combined = joined;
+            }
+        }
+    }
+    if (!second || (least > WindowCost && plan.count <= Windows::Limit))
+        return false;
+    plan.regions[first] = combined;
+    for (size_t i = second + 1; i < plan.count; ++i)
+        plan.regions[i - 1] = plan.regions[i];
+    --plan.count;
+    return true;
+}
+
+void appendBand(Windows &plan, Bounds band, bool split) {
+    if (!band.w)
+        return;
+    for (size_t i = plan.count; i; --i) {
+        auto &last = plan.regions[i - 1];
+        if (last.x == band.x && last.w == band.w && last.y + last.h == band.y) {
+            last.h += band.h;
+            return;
+        }
+        if (!split)
+            break;
+    }
+    plan.regions[plan.count++] = band;
+    if (plan.count > Windows::Limit)
+        mergeCheapest(plan, split);
+}
+
+Windows planWindows(Bounds dirty, int dx, uint16_t *rows) {
+    const bool split = dirty.w >= Width * 3 / 4;
+    Windows plan;
+    // Separate the edges of a moving panel from its central icons and labels.
+    // Each column is compared once, using the same band of internal memory.
+    const int side = (dirty.w / 3) & ~7;
+    for (int y = dirty.y; y < dirty.y + dirty.h; y += FullRows) {
+        const int h = std::min(FullRows, dirty.y + dirty.h - y);
+        auto *frame = pixels.get() + y * Width;
+        const auto *other = prior.get() + y * Width;
+        if (dx)
+            shiftRows(h, dx, frame, other, rows);
+        int x = dirty.x;
+        for (int part = 0; part < (split ? 3 : 1); ++part) {
+            const int w = !split ? dirty.w : part == 1 ? dirty.w - 2 * side : side;
+            const Bounds band{x, y, w, h};
+            const auto changed =
+                dx ? updateShifted(band, frame, rows) : changedBand(band, other, frame);
+            appendBand(plan, changed, split);
+            x += w;
+        }
+    }
+    while (mergeCheapest(plan, split)) {
+    }
+    // Estimate pixel-write overhead once per final window. Narrower odd widths
+    // can fit fewer aligned rows per DMA transfer than the original rectangle.
+    const auto transferCost = [](Bounds window) {
+        const int rows = stripeRows(window.w);
+        const int writes = (window.h + rows - 1) / rows;
+        return area(window) + writes * (WindowCost / 5);
+    };
+    int cost = 0;
+    for (size_t i = 0; i < plan.count; ++i)
+        cost += transferCost(plan.regions[i]) + (i ? WindowCost : 0);
+    if (cost >= transferCost(dirty)) {
+        plan.regions[0] = dirty;
+        plan.count = 1;
     }
     return plan;
 }
@@ -295,17 +382,18 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     const auto prepareStart = esp_timer_get_time();
     const bool compare = havePrevious && prior && area(dirty) > 4096;
     auto clip = dirty;
-    const bool shifted = compare && preparePixels(scene, clip);
-    FlintRender::Canvas canvas(pixels.get(), Width, Height, true);
+    const int dx = compare ? preparePixels(scene, clip) : 0;
+    const bool shifted = dx != 0;
+    FlintRender::Canvas canvas(shifted ? prior.get() : pixels.get(), Width, Height, true);
     canvas.clip = clip;
     const auto rasterStart = esp_timer_get_time();
     core.paint(scene, canvas);
     maxRasterUs = std::max(maxRasterUs, uint64_t(esp_timer_get_time() - rasterStart));
     ++frames;
     const auto planStart = esp_timer_get_time();
-    const auto plan = compare ? planWindows(dirty) : Windows{{dirty}, 1};
-    uint64_t spiUs = 0, copyUs = (rasterStart - prepareStart) + (esp_timer_get_time() - planStart);
     auto *dmaRow = beginRows();
+    const auto plan = compare ? planWindows(dirty, dx, dmaRow) : Windows{{dirty}, 1};
+    uint64_t spiUs = 0, copyUs = (rasterStart - prepareStart) + (esp_timer_get_time() - planStart);
     for (size_t i = 0; i < plan.count; ++i) {
         const auto window = plan.regions[i];
         auto spiStart = esp_timer_get_time();

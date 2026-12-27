@@ -18,6 +18,9 @@ public:
     bool pending() const {
         return cancel_;
     }
+    bool delivered() const {
+        return delivered_;
+    }
 
 private:
     uint64_t generation_{};

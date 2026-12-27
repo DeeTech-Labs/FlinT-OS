@@ -225,6 +225,36 @@ void shiftTests(flint::Core &core, FlintRender::Canvas &canvas,
     scene.ops[scene.count - 1].x = 320;
     checkMove(-9, false);
     checkMove(9, false);
+
+    // A clipped panel exposes colored pixels on the left, then the right.
+    // The unaligned last band must survive reversals and later non-shifted updates.
+    for (int direction : {1, -1}) {
+        const int x = direction > 0 ? -14 : 58;
+        FlintRender::Scene panel;
+        FlintRender::rect(panel, 0, 0, 280, 240, 0x0842);
+        FlintRender::rect(panel, x, 17, 236, 203, 0x2105, 11);
+        FlintRender::rect(panel, x + 6, 47, 13, 120, 0x07e0);
+        FlintRender::rect(panel, x + 217, 47, 13, 120, 0xf800);
+        FlintRender::text(panel, x + 94, 72, "Panel", 0xffff);
+        displayScene(core, panel);
+        for (int step : {7, 13, -11, -4, 1, -1}) {
+            const auto before = panel;
+            translate(panel, direction * step);
+            const auto dirty = FlintRender::dirty(before, panel);
+            CHECK(dirty.w >= 210 && dirty.w < 280 && dirty.y == 17 && dirty.h == 203);
+            const auto shifted = shiftedFrames();
+            clearTransfers();
+            displayScene(core, panel);
+            core.paint(panel, canvas);
+            CHECK(s.gram == expected && s.allocations == allocations);
+            CHECK(shiftedFrames() == shifted + 1);
+        }
+        panel.ops[2].color ^= 0xffff;
+        clearTransfers();
+        displayScene(core, panel);
+        core.paint(panel, canvas);
+        CHECK(s.gram == expected && s.allocations == allocations);
+    }
 }
 
 void displayTests() {
@@ -508,19 +538,59 @@ void displayTests() {
         CHECK(s.gram == expected && s.pixelBytes == 280 * 240 * 2);
     }
 
-    // Pathological fragmentation falls back to one window instead of per-band commands.
+    const auto changeRects = [&](FlintRender::Scene &update) {
+        displayScene(core, update);
+        for (int i = 1; i < update.count; ++i)
+            update.ops[i].color = 0xf800;
+        core.paint(update, canvas);
+        clearTransfers();
+        displayScene(core, update);
+        CHECK(s.gram == expected && s.allocations == denseAllocations);
+    };
+
+    // Nine scattered changes must fit within eight windows without sending the full area.
     FlintRender::Scene scattered;
     FlintRender::rect(scattered, 0, 0, 280, 240, 0x0842);
     for (int i = 0; i < 9; ++i)
         FlintRender::rect(scattered, i % 2 ? 271 : 0, i * 28, 9, 3, 0x07e0);
-    displayScene(core, scattered);
-    for (int i = 1; i < scattered.count; ++i)
-        scattered.ops[i].color = 0xf800;
-    core.paint(scattered, canvas);
+    changeRects(scattered);
+    const auto windows = (s.transfers.size() - s.pixelWrites) / 5;
+    CHECK(windows > 1 && windows <= 8 && s.transfers.size() == 5 * windows + s.pixelWrites);
+    CHECK(s.pixelBytes < 280 * 227 * 2);
+
+    // Saving 600 pixels in the middle band cannot pay for two extra windows.
+    FlintRender::Scene denseBands;
+    FlintRender::rect(denseBands, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(denseBands, 0, 0, 280, 6, 0x07e0);
+    FlintRender::rect(denseBands, 0, 6, 180, 6, 0x07e0);
+    FlintRender::rect(denseBands, 0, 12, 280, 6, 0x07e0);
+    changeRects(denseBands);
+    CHECK(s.pixelBytes == 280 * 18 * 2 && s.pixelWrites == 3 && s.transfers.size() == 5 + 3);
+
+    // A 237-pixel window fits only six aligned rows per write, versus seven at width 240.
+    // Saving 612 pixels by splitting would add a window and five extra pixel writes.
+    FlintRender::Scene oddWidth;
+    FlintRender::rect(oddWidth, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(oddWidth, 0, 0, 240, 6, 0x07e0);
+    FlintRender::rect(oddWidth, 0, 6, 237, 204, 0x07e0);
+    changeRects(oddWidth);
+    CHECK(s.pixelBytes == 240 * 210 * 2 && s.pixelWrites == 30 && s.transfers.size() == 5 + 30);
+
+    // Fixed edges and a label can change in one wide dirty area without motion.
+    FlintRender::Scene fixed;
+    FlintRender::rect(fixed, 0, 0, 280, 240, 0x0842);
+    for (int x : {13, 133, 255})
+        FlintRender::rect(fixed, x, 50, 12, 132, 0x07e0);
+    displayScene(core, fixed);
+    for (int i = 1; i < fixed.count; ++i)
+        fixed.ops[i].color ^= 0xffff;
+    const auto stationaryShifts = shiftedFrames();
     clearTransfers();
-    displayScene(core, scattered);
-    CHECK(s.gram == expected && s.transfers.size() == 5 + s.pixelWrites);
-    CHECK(s.pixelBytes == 280 * 227 * 2 && s.allocations == denseAllocations);
+    displayScene(core, fixed);
+    core.paint(fixed, canvas);
+    CHECK(s.gram == expected && shiftedFrames() == stationaryShifts);
+    const auto fixedWindows = (s.transfers.size() - s.pixelWrites) / 5;
+    CHECK(fixedWindows == 3 && s.pixelBytes == 3 * 12 * 132 * 2);
 
     shiftTests(core, canvas, expected);
 

@@ -79,6 +79,10 @@ void coreDisconnect(flint::Session &session) {
 uint64_t coreRuntimeGeneration() {
     return xTaskGetCurrentTaskHandle() == coreTask && core ? core->runtime().generation() : 0;
 }
+bool coreContinuesLauncherTouch(uint64_t previous, uint64_t at) {
+    return xTaskGetCurrentTaskHandle() == coreTask && core &&
+        core->continuesLauncherTouch(previous, at);
+}
 uint32_t coreApplicationReserve() {
     if (xTaskGetCurrentTaskHandle() != coreTask || !core ||
         core->runtime().state() == flint::State::empty)
@@ -318,6 +322,9 @@ void appLoop() {
     const auto tickStart = esp_timer_get_time();
     const bool dirty = core->tick();
     maxTickUs = std::max(maxTickUs, uint64_t(esp_timer_get_time() - tickStart));
+#if FLINT_HAS_TOUCH
+    touchPublishGeneration();
+#endif
     if (dirty) {
         const auto frameStart = esp_timer_get_time();
         FlintRender::Scene scene;

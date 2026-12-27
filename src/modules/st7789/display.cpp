@@ -69,32 +69,58 @@ bool solidBackground(const FlintRender::Scene &scene) {
         op.w == Width && op.h == Height;
 }
 
-// Edge transitions keep the background fixed and move every other operation
-// by exactly the same amount. Compare fields explicitly, never struct padding.
-int horizontalShift(const FlintRender::Scene &before, const FlintRender::Scene &after) {
+// A moving scene keeps its background fixed. On commit the opaque menu
+// survives as an unchanged suffix, with its data rebased past the clock.
+bool matchesLayer(const FlintRender::Scene &before, const FlintRender::Scene &after, int dx) {
     using namespace FlintRender;
     if (!before.valid || before.width != after.width || before.height != after.height ||
-        before.resourceRevision != after.resourceRevision || before.count != after.count ||
-        after.count < 2 || after.count > MaxOps || before.used != after.used ||
-        after.used > MaxData || std::memcmp(before.data, after.data, after.used))
-        return 0;
-    const int dx = after.ops[1].x - before.ops[1].x;
-    if (!dx || dx < -Width / 2 || dx > Width / 2)
-        return 0;
+        before.resourceRevision != after.resourceRevision || before.count > MaxOps ||
+        before.used > MaxData || before.count < after.count || before.used < after.used)
+        return false;
+    const int first = before.count - after.count, base = before.used - after.used;
+    if (std::memcmp(before.data + base, after.data, after.used))
+        return false;
     for (int i = 0; i < after.count; ++i) {
-        const auto &a = before.ops[i], &b = after.ops[i];
+        const auto &a = before.ops[first + i], &b = after.ops[i];
         if (a.kind != b.kind || a.font != b.font || a.x + (i ? dx : 0) != b.x || a.y != b.y ||
-            a.w != b.w || a.h != b.h || a.color != b.color || a.offset != b.offset ||
+            a.w != b.w || a.h != b.h || a.color != b.color || a.offset != base + b.offset ||
             a.length != b.length || a.extra != b.extra || a.inkX != b.inkX || a.inkY != b.inkY ||
             a.inkW != b.inkW || a.inkH != b.inkH || b.offset + b.length > after.used)
-            return 0;
-        if (b.kind == Rect || b.kind == Rounded || b.kind == Line || b.kind == Bitmap ||
-            (b.kind == Text && b.font <= Brand) ||
+            return false;
+        if (b.kind == Rect || b.kind == Rounded || b.kind == Line ||
+            (b.kind == Bitmap && b.length == 32) || (b.kind == Text && b.font <= Brand) ||
             (b.kind == CatalogIcon && after.resourceRevision))
             continue;
-        return 0;
+        return false;
     }
-    return dx;
+    return true;
+}
+
+int horizontalShift(const FlintRender::Scene &before, const FlintRender::Scene &after) {
+    if (after.count < 2 || before.count != after.count || before.used != after.used)
+        return 0;
+    const int dx = after.ops[1].x - before.ops[1].x;
+    return dx && dx >= -Width / 2 && dx <= Width / 2 && matchesLayer(before, after, dx) ? dx : 0;
+}
+
+Bounds frameDirty(const FlintRender::Scene &before, const FlintRender::Scene &after) {
+    if (before.count <= after.count || !solidBackground(after) || !matchesLayer(before, after, 0))
+        return FlintRender::dirty(before, after);
+    // Still paint every catalog icon so file checks and I/O error recovery run.
+    int left = Width, top = Height, right = 0, bottom = 0;
+    for (int i = 0; i < after.count; ++i) {
+        const auto &op = after.ops[i];
+        if (op.kind != FlintRender::CatalogIcon)
+            continue;
+        if (op.w != flint::IconSize || op.h != flint::IconSize || op.x < 0 || op.y < 0 ||
+            op.x + op.w > Width || op.y + op.h > Height)
+            return {0, 0, Width, Height};
+        left = std::min(left, int(op.x));
+        top = std::min(top, int(op.y));
+        right = std::max(right, op.x + op.w);
+        bottom = std::max(bottom, op.y + op.h);
+    }
+    return right ? Bounds{left, top, right - left, bottom - top} : Bounds{};
 }
 
 // On a slide, paint just the exposed edge into prior and return the signed shift.
@@ -375,12 +401,16 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     }
     if (!pixels || !panel.ready())
         return;
-    const auto dirty = havePrevious ? FlintRender::dirty(scratch.previous, scene)
-                                    : FlintRender::Bounds{0, 0, Width, Height};
-    if (dirty.w <= 0 || dirty.h <= 0)
+    const auto dirty =
+        havePrevious ? frameDirty(scratch.previous, scene) : Bounds{0, 0, Width, Height};
+    if (dirty.w <= 0 || dirty.h <= 0) {
+        if (havePrevious && scratch.previous.count != scene.count)
+            scratch.previous = scene;
         return;
+    }
     const auto prepareStart = esp_timer_get_time();
-    const bool compare = havePrevious && prior && area(dirty) > 4096;
+    const bool compare =
+        havePrevious && prior && (area(dirty) > 4096 || scratch.previous.count != scene.count);
     auto clip = dirty;
     const int dx = compare ? preparePixels(scene, clip) : 0;
     const bool shifted = dx != 0;

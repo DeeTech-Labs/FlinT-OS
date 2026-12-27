@@ -282,16 +282,23 @@ bool coreTakeCompanionEvent(const flint::Session &session, flint::Frame &event) 
 uint64_t coreCompanionNextWake(const flint::Session &session) {
     return core ? core->companionNextWake(session) : UINT64_MAX;
 }
+#if FLINT_HAS_TOUCH
+static bool inputPending() {
+    // Peek without consuming wake bits, including those arriving during validation.
+    return ulTaskNotifyValueClear(nullptr, 0) || touchBusy();
+}
+#endif
 void appLoop() {
     const auto at = core->platform().monotonic();
     const auto deadline = std::min({core->nextWake(), bleLinkNextWake(), usbLinkNextWake(),
         touchNextWake(), deviceHardwareNextWake()});
 #if FLINT_HAS_TOUCH
-    // Spend at most one idle slice on a factory icon. Peek without consuming wake bits,
-    // then yield and recompute every deadline before another read or sleep.
-    constexpr uint64_t iconIdleMs = 32;
-    if (bootSnapshotReady && maxFrameUs && deadline > at && deadline - at >= iconIdleMs &&
-        !ulTaskNotifyValueClear(nullptr, 0) && !touchBusy() && core->prewarmLauncherIcon()) {
+    // One preparation per idle pass. The preview needs a longer window than one icon.
+    constexpr uint64_t iconIdleMs = 32, previewIdleMs = 64;
+    const auto idleMs = deadline > at ? deadline - at : 0;
+    if (bootSnapshotReady && maxFrameUs && idleMs >= iconIdleMs && !inputPending() &&
+        (core->prewarmLauncherIcon() ||
+            (idleMs >= previewIdleMs && core->prewarmLauncherPreview(inputPending)))) {
         vTaskDelay(1);
         return;
     }

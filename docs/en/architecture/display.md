@@ -12,7 +12,7 @@ The main framebuffer needs 134,400 bytes. The adapter requests PSRAM first and f
 
 The previous scene and the DMA stripe share static internal memory. The adapter reads the previous scene before starting the transfer. The same storage then holds up to 1,680 RGB565 pixels (3,360 bytes). Startup, recovery and full-width updates send six rows per transfer, or 40 pixel writes for a full frame. Narrower windows pack more whole rows into each transfer. Non-final stripes contain an even number of pixels. The final stripe has no padding.
 
-## Loading icons for the first time
+## Preparing Apps while idle
 
 After the first built-in clock frame and BLE initialization, the main task
 can validate the icons for the first two Apps entries in advance. Each
@@ -33,10 +33,21 @@ on two boots with both icons ready. Each frame sent 43,392 pixels. The idle
 checks took 26.3 ms combined, up to 14.3 ms each. These frame times exclude
 input processing and opening the preview.
 
+After the icons, the adapter can call `Core::prewarmLauncherPreview()` with
+at least 64 ms to the next deadline. It checks for input again between
+package validation and Lua startup. Either phase can delay newly arriving
+input until that phase finishes. No extra wake or framebuffer is needed.
+
+On two resets per build the same fast swipe took 78.3–78.4 ms from the
+first qualifying move in Core through the end of the first transfer with
+icons alone, and 42.5–42.6 ms with the preview ready. Idle preview work took
+about 38 ms, retaining about 1.4 KiB of internal memory. An immediate gesture
+can still load the preview synchronously. These timings exclude touch sampling.
+
 ## Updating the scene
 
-1. IgniteSDK computes the dirty region. The adapter draws the first scene in full and skips empty regions.
-2. With a previous scene and a second buffer, the adapter compares old and new pixels for regions larger than 4,096 pixels. An ordinary repaint saves the dirty region. If it covers more than half the screen and the first operation fills the screen with a solid background, the adapter copies only the remaining area and swaps buffers. A full repaint with this background needs no copy.
+1. IgniteSDK computes the dirty region. The adapter draws the first scene in full and skips empty regions. When the new scene exactly matches the opaque end of the previous scene, the adapter repaints only the bounding box of its catalog icons to preserve file checks. This requires a full-screen solid background, matching data and resource revision, and supported operations. With no icons it keeps the displayed pixels and records the new scene.
+2. With a previous scene and a second buffer, the adapter compares old and new pixels for regions larger than 4,096 pixels or a changed operation count. An ordinary repaint saves the dirty region. If it covers more than half the screen and the first operation fills the screen with a solid background, the adapter copies only the remaining area and swaps buffers. A full repaint with this background needs no copy.
 3. During a horizontal slide, `Core::paint` draws only the exposed strip into the second buffer. The adapter assembles each band in the existing DMA buffer from the previous frame and the new strip, then writes changed columns back to the main buffer. This requires a dirty region larger than half the screen, a fixed opaque background and all other operations moving together by 1–140 pixels in either direction. All other operation fields, data and `resourceRevision` must match. Supported content includes simple shapes, bitmaps, built-in fonts and `CatalogIcon` with a nonzero revision. A revision change forces a full repaint, including after a previously readable icon fails.
 4. The adapter compares bands of up to six rows. At widths of 210 pixels or more it checks the left, middle and right sections separately so that moving edges can leave the center untouched. It keeps up to eight SPI windows. A ninth span triggers a merge of the pair that adds the fewest pixels.
 5. The adapter estimates transfer cost in pixels, charging 512 per extra window and 102 per DMA write. If one window costs no more than the proposed set, it sends the original dirty rectangle. Identical pixels require no transfer.

@@ -2,7 +2,9 @@
 
 # Base applications and touch navigation
 
-Clock remains declarative and refreshes once per minute. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. Launcher is a two-column grid with inertial vertical scrolling; Settings is one of its tiles. Four complete Settings rows change actual Bluetooth policy, UTC offset (15-minute steps), language and reduced motion. Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+Clock remains declarative and refreshes once per minute. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. Up to four apps fit in two columns. Swipe up for additional rows. An unpaired last tile spans both columns.
+
+Settings shows Bluetooth availability, UTC offset (15-minute steps), language and reduced motion. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](../../../platform/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
 Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. `reduce_motion=1` retains direct tracking but disables introductory movement and automatic inertia.
 

@@ -103,6 +103,7 @@ void appSetup(bool trustReady) {
     const bool usbReady = usbLinkBegin();
     flint::Platform platform;
     platform.require_factory = true;
+    platform.read_only_factory = true;
     platform.power_on = esp_reset_reason() == ESP_RST_POWERON;
     platform.system_ui = true;
     platform.pairing_prompt = bleLinkPairingPrompt;

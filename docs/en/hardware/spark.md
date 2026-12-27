@@ -49,6 +49,12 @@ The default CPU frequency is 240 MHz. The display uses four-wire SPI at 40 MHz, 
 The 280×240 window starts at column 20 in GRAM. Touch coordinates map to
 `(raw_y, 239 - raw_x)`. Native USB Serial/JTAG reserves GPIO19 (D−) and GPIO20 (D+).
 
+The dimension drawing gives a landscape active area (`A.A`) of 32.63 × 27.97 mm.
+The four rounded corners (`4×R5`) have a radius of about 43 pixels at 280×240.
+The R7 dimension on the same drawing refers to the outer contour.
+The [display driver](../architecture/display.md) handles a rectangular frame.
+Keep text and icons inside the visible outline.
+
 Touch/IMU/RTC share SDA11/SCL10 and one ESP-IDF bus. Drivers own only their device
 handles; the common bus lasts until firmware restart. External pull-ups are
 required and provided in the board schematic. Duplicate I2C addresses or other

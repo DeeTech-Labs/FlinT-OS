@@ -23,8 +23,9 @@ int operation{}, failAt{}, buses{}, devices{}, handlers{}, wakes{};
 uint8_t chip = 0xb5;
 std::array<uint8_t, 5> contact{};
 unsigned reports{}, notifications{};
-bool irqPending{}, irqDuringRead{};
+bool irqPending{}, irqDuringRead{}, drainDuringRead{};
 uint64_t generation{};
+uint64_t launcherPrevious{}, launcherAt{};
 std::vector<flint::InputEvent> events;
 void (*irq)(void *){};
 void *irqContext{};
@@ -84,6 +85,13 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t, const uint8_t *da
             irqDuringRead = false;
             irq(irqContext);
         }
+        if (drainDuringRead) {
+            drainDuringRead = false;
+            // Simulate the Core task running while the hardware worker waits on I2C.
+            touchPublishGeneration();
+            touchMaintain();
+            launcherPrevious = 0; // The next tick closes the handoff window.
+        }
     }
     return ESP_OK;
 }
@@ -133,6 +141,9 @@ void deviceHardwareWakeFromIsr() {
 void coreWake(uint32_t) {}
 uint64_t coreRuntimeGeneration() {
     return generation;
+}
+bool coreContinuesLauncherTouch(uint64_t previous, uint64_t at) {
+    return launcherPrevious && previous == launcherPrevious && at >= launcherAt;
 }
 flint::Error corePostInput(flint::InputEvent event) {
     events.push_back(event);
@@ -187,6 +198,124 @@ static void checkIrqRate(uint64_t at) {
     CHECK(events[3].x == 65 && events[4].kind == InputKind::touch_up);
 }
 
+struct Reports {
+    uint64_t at;
+    void operator()(std::array<uint8_t, 5> data) {
+        contact = data;
+        if (touchWorkerNextWake() == UINT64_MAX)
+            irq(irqContext);
+        serviceTouch(at);
+        at += 16;
+    }
+};
+constexpr std::array<uint8_t, 5> down{1, 0, 119, 1, 12}, moved{1, 0x80, 119, 0, 90},
+    invalid{2, 0, 0, 0, 0}, idle{};
+
+static void checkLauncherTouch(Reports &report) {
+    using flint::InputKind;
+    events.clear();
+    // The first frame of an ordinary runtime may span an entire tap.
+    ++generation;
+    touchPublishGeneration();
+    CHECK(touchNextWake() == UINT64_MAX);
+    report(down);
+    report(idle);
+    touchMaintain();
+    CHECK(events.size() == 2 && events[0].generation == generation);
+    CHECK(events[0].kind == InputKind::touch_down && events[1].kind == InputKind::touch_up);
+    events.clear();
+
+    // A whole tap can arrive while Core launches the previewed Apps panel.
+    launcherPrevious = generation;
+    launcherAt = report.at;
+    report(down);
+    report(idle);
+    ++generation;
+    touchPublishGeneration();
+    touchMaintain();
+    CHECK(events.size() == 2);
+    CHECK(events[0].kind == InputKind::touch_down && events[0].generation == generation);
+    CHECK(events[1].kind == InputKind::touch_up && events[1].generation == generation);
+    CHECK(events[0].at == launcherAt && events[1].at == launcherAt + 16);
+    events.clear();
+
+    // The last old read can finish after the first drain. Only an accepted down
+    // can carry that move or release past the end of the handoff window.
+    for (const auto &last : {moved, idle}) {
+        launcherPrevious = generation;
+        launcherAt = report.at;
+        report(down);
+        ++generation;
+        drainDuringRead = true;
+        report(last);
+        CHECK(!drainDuringRead && events.size() == 1 && events[0].generation == generation);
+        if (last == moved)
+            report(idle);
+        touchMaintain();
+        CHECK(events.size() == (last == moved ? 3u : 2u));
+        CHECK(events[1].at == launcherAt + 16 && events[1].generation == generation);
+        if (last == moved)
+            CHECK(events[1].kind == InputKind::touch_move && events[1].x == 90);
+        CHECK(events.back().kind == InputKind::touch_up && events.back().generation == generation);
+        events.clear();
+    }
+
+    // A held contact (already delivered or queued before the cutoff) and a
+    // broken contact must stay suppressed until an explicit release.
+    for (const auto &first : {down, invalid}) {
+        launcherPrevious = generation;
+        report(first);
+        launcherAt = report.at;
+        report(moved);
+        ++generation;
+        touchPublishGeneration();
+        report(down);
+        report(idle);
+        touchMaintain();
+        CHECK(events.empty());
+    }
+    report(down);
+    touchMaintain();
+    CHECK(events.size() == 1 && events[0].kind == InputKind::touch_down);
+    launcherPrevious = generation;
+    launcherAt = report.at;
+    report(moved);
+    report(idle);
+    ++generation;
+    touchPublishGeneration();
+    touchMaintain();
+    CHECK(events.size() == 1);
+    events.clear();
+
+    // A bad sample after an accepted down must cancel, never complete a tap.
+    launcherPrevious = generation;
+    launcherAt = report.at;
+    report(down);
+    report(invalid);
+    ++generation;
+    touchPublishGeneration();
+    report(moved);
+    report(idle);
+    touchMaintain();
+    CHECK(events.size() == 2 && events[0].kind == InputKind::touch_down);
+    CHECK(events[1].kind == InputKind::touch_cancel && events[1].generation == generation);
+    events.clear();
+
+    // Overflow invalidates even a timestamp-eligible tail.
+    const auto overflows = touchQueueStats().overflows;
+    launcherPrevious = generation;
+    launcherAt = report.at;
+    for (int i = 0; i < 10; ++i) {
+        report(down);
+        report(idle);
+    }
+    ++generation;
+    touchPublishGeneration();
+    touchMaintain();
+    CHECK(touchQueueStats().overflows == overflows + 1 && events.empty());
+    launcherPrevious = 0;
+}
+
 static void checkFirstGesture() {
     using flint::InputKind;
     contact = {};
@@ -200,17 +329,9 @@ static void checkFirstGesture() {
     touchMaintain();
     CHECK(events.empty());
 
-    auto at = readyAt + 500;
-    const auto report = [&](std::array<uint8_t, 5> data) {
-        contact = data;
-        if (touchWorkerNextWake() == UINT64_MAX)
-            irq(irqContext);
-        serviceTouch(at);
-        at += 16;
-    };
-    const std::array<uint8_t, 5> down{1, 0, 119, 1, 12};
+    Reports report{readyAt + 500};
     report(down);
-    report({1, 0x80, 119, 0, 90});
+    report(moved);
     report({});
     touchMaintain();
     CHECK(events.size() == 3);
@@ -232,7 +353,6 @@ static void checkFirstGesture() {
     events.clear();
 
     // Neither a held finger nor an invalid report proves the old contact ended.
-    const std::array<uint8_t, 5> invalid{2, 0, 0, 0, 0};
     for (const auto &stale : {down, invalid}) {
         report(stale);
         ++generation;
@@ -250,7 +370,8 @@ static void checkFirstGesture() {
     ++generation; // Release from the previous runtime cannot post an up to this one.
     touchMaintain();
     CHECK(events.size() == 1);
-    checkIrqRate(at + 500);
+    checkLauncherTouch(report);
+    checkIrqRate(report.at + 500);
 }
 
 int main() {

@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "st7789.h"
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -241,14 +242,26 @@ bool mergeCheapest(Windows &plan, bool split) {
     return true;
 }
 
-void appendBand(Windows &plan, Bounds band, bool split) {
+void appendBand(Windows &plan, Bounds band, bool split, bool joinAdjacent) {
     if (!band.w)
         return;
     for (size_t i = plan.count; i; --i) {
         auto &last = plan.regions[i - 1];
-        if (last.x == band.x && last.w == band.w && last.y + last.h == band.y) {
-            last.h += band.h;
-            return;
+        if (last.y + last.h == band.y) {
+            if (last.x == band.x && last.w == band.w) {
+                last.h += band.h;
+                return;
+            }
+            // Join cheap adjacent slices before the bounded planner compares all pairs.
+            if (joinAdjacent) {
+                const int left = std::min(last.x, band.x);
+                const int w = std::max(last.x + last.w, band.x + band.w) - left;
+                const int extra = (w - last.w) * last.h + (w - band.w) * band.h;
+                if (extra <= WindowCost / 2) {
+                    last = {left, last.y, w, last.h + band.h};
+                    return;
+                }
+            }
         }
         if (!split)
             break;
@@ -261,22 +274,29 @@ void appendBand(Windows &plan, Bounds band, bool split) {
 Windows planWindows(Bounds dirty, int dx, uint16_t *rows) {
     const bool split = dirty.w >= Width * 3 / 4;
     Windows plan;
-    // Separate the edges of a moving panel from its central icons and labels.
+    // Finer slices on wide slides separate moving edges, icons and labels.
     // Each column is compared once, using the same band of internal memory.
-    const int side = (dirty.w / 3) & ~7;
-    for (int y = dirty.y; y < dirty.y + dirty.h; y += FullRows) {
-        const int h = std::min(FullRows, dirty.y + dirty.h - y);
+    const bool sliding = dx && split;
+    const int columns = sliding ? 5 : split ? 3 : 1;
+    const int side = sliding ? dirty.w / 5 : (dirty.w / 3) & ~7;
+    const int rowsPerBand = sliding ? std::min(4, FullRows) : FullRows;
+    for (int y = dirty.y; y < dirty.y + dirty.h; y += rowsPerBand) {
+        const int h = std::min(rowsPerBand, dirty.y + dirty.h - y);
         auto *frame = pixels.get() + y * Width;
         const auto *other = prior.get() + y * Width;
         if (dx)
             shiftRows(h, dx, frame, other, rows);
         int x = dirty.x;
-        for (int part = 0; part < (split ? 3 : 1); ++part) {
-            const int w = !split ? dirty.w : part == 1 ? dirty.w - 2 * side : side;
+        for (int part = 0; part < columns; ++part) {
+            // Assign any remainder to the centre column.
+            const int w = part == columns / 2 ? dirty.w - (columns - 1) * side : side;
             const Bounds band{x, y, w, h};
             const auto changed =
                 dx ? updateShifted(band, frame, rows) : changedBand(band, other, frame);
-            appendBand(plan, changed, split);
+            // Keep a moving panel edge narrow, even when a wider label ends just above it.
+            const bool edge = changed.w == std::abs(dx) &&
+                (changed.x == dirty.x || changed.x + changed.w == dirty.x + dirty.w);
+            appendBand(plan, changed, split, sliding && !edge);
             x += w;
         }
     }

@@ -6,14 +6,16 @@ OS backend передаёт bounded desired snapshot и последний sampl
 и не читает Core: он только уведомляет задачу владельца о готовых данных.
 
 Один conditional FreeRTOS worker владеет I2C, включая touch/RTC, и battery ADC. Без этих
-модулей task, mailbox и cache исключены из сборки. Активный flint_spark по-прежнему
-содержит только ST7789; future hardware profile не активируется. Каталог строится из
+модулей task, mailbox и cache исключены из сборки. Профиль `flint_spark` включает
+CST816, QMI8658, PCF85063 и АЦП батареи. Каталог строится из
 конфигурации. I2C handles и chip ID публичных sensors создаются/проверяются только по demand.
 
-CST816 reset имеет deadlines10/200ms; IRQ будит worker, контакт читается через16ms.
-Touch обслуживается между I2cDevice transactions, timeout каждой5ms. Core забирает до16
-raw records с generation захвата. Overflow отменяет жест, старые generations подавляются
-до отпускания. Реальная latency пока не проверена на плате.
+При сбросе CST816 выдерживаются интервалы 10 и 200 мс. Изменение состояния контакта
+будит обработчик через GPIO14 с подтяжкой. До отпускания пальца чтения разделяет
+минимум 16 мс. Повторные прерывания не сбрасывают этот интервал. Касания обрабатываются
+между транзакциями I2C с тайм-аутом 5 мс. Core забирает до 16 записей за раз.
+При нехватке места очередь объединяет перемещения одного контакта. Переполнение
+отменяет жест. Палец, удерживаемый при смене приложения, нужно отпустить.
 
 BMP/BME: forced conversion12ms, затем sleep, minimum1000ms/default5000ms. Bosch init
 выполняет одну транзакцию за worker turn. VEML7700: minimum500ms/default1000ms, gain1/8,
@@ -50,7 +52,7 @@ raw CST816 transactions выполняет отдельный драйвер.
 
 ## Сборка и перенос
 
-Нужны ESP-IDF6.1, ESP32-S3 и IgniteSDK ContractRevision0x20261115. SDK закреплён commit `80718d7` в `platform/`; configure отклоняет несовместимый SDK.
+Нужны ESP-IDF6.1, ESP32-S3 и IgniteSDK ContractRevision0x20261115. CMake проверяет версию контракта в `platform/`.
 Пакеты необходимо пересобрать под несовместимую revision. Partition layout не меняется,
 storage не форматируется: `/storage/packages/settings.bin` и `grants.bin` сохраняются.
 Старые grants не дают новые sensor permissions автоматически: запросы проверяет Core.
@@ -69,7 +71,7 @@ power loss при settings/grants/RTC writes и безопасное выклю�
 
 ## SDK revision
 
-SDK датчиков закреплён commit `80718d7` в `platform/`. Обычная сборка использует этот submodule; внешний `FLINT_PLATFORM_DIR` нужен только при намеренной разработке нового SDK.
+Обычная сборка использует подмодуль `platform/`. Задавайте внешний `FLINT_PLATFORM_DIR` только при совместной разработке SDK.
 
 
 ## Фоновые service VM: модельная политика

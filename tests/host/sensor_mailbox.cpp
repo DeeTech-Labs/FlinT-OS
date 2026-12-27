@@ -64,11 +64,28 @@ int main() {
     assert(mailbox.poll(output) == 0); // A hole must not duplicate an already pending source.
 
     hardware::TouchRecords records;
-    for (unsigned i = 0; i < 100; ++i)
-        records.push({i, 41, 10, 20, true, true});
     std::array<hardware::RawTouch, 16> batch{};
     bool lost{};
+    for (int i = 0; i < 100; ++i)
+        records.push({uint64_t(i), 41, 140 - i, 120, true, true});
+    records.push({100, 41, 0, 0, true, false});
     auto count = records.drain(batch, lost);
+    assert(!lost && count == 16 && records.coalesced() == 85 && records.overflows() == 0);
+    assert(batch[0].x == 140 && batch[13].x == 42 && batch[14].x == 41);
+    assert(batch[13].at == 98 && batch[14].at == 99 && !batch[15].down);
+    // Preserve the first sample time, release and runtime boundaries under an IRQ burst.
+    for (unsigned i = 0; i < 100; ++i)
+        records.push({i, 41, 10, 20, true, i < 50});
+    records.push({100, 42, 0, 0, true, false});
+    records.push({101, 42, 0, 0, false, false});
+    count = records.drain(batch, lost);
+    assert(!lost && count == 4 && batch[0].at == 0 && batch[1].at == 50);
+    assert(batch[2].generation == 42 && batch[2].valid && !batch[3].valid);
+    // Separate contacts must never be merged. A real overflow still cancels.
+    for (unsigned i = 0; i < 100; ++i)
+        records.push({i, 41, 10, 20, true, bool(i % 2)});
+    count = records.drain(batch, lost);
+    assert(records.overflows() > 0);
     assert(lost && count <= batch.size() && batch[count - 1].at == 99);
     input::TouchState state;
     state.sample(true, true, 10, 20, 41, 0, post, nullptr);

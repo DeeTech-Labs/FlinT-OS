@@ -201,19 +201,25 @@ def load_device(settings: Path) -> tuple[dict, dict, list[str], list[str]]:
             for name in ("offset_x", "offset_y"):
                 check_int(panel[name], 0, 320, f"{panel_where}.{name}")
             rotation = check_int(config["rotation"], 0, 3, f"{where}.rotation")
-            if rotation != 3:
-                raise ValueError(f"{where}.rotation: only rotation 3 is implemented")
+            if rotation not in (1, 3):
+                raise ValueError(f"{where}.rotation: expected landscape rotation 1 or 3")
             geometry = tuple(panel[name] for name in ("width", "height", "gram_width", "gram_height"))
             if geometry != (240, 280, 240, 320):
                 raise ValueError(f"{panel_where}.only 240x280 glass with 240x320 GRAM is supported")
             width, height = panel["height"], panel["width"]
-            column = panel["gram_height"] - panel["height"] - panel["offset_y"]
-            row = panel["offset_x"]
-            if column < 0 or column + width > panel["gram_height"] or row + height > panel["gram_width"]:
+            # MV swaps the axes. MX (rotation 1) or MY (rotation 3) reverses one offset.
+            column, row = panel["offset_y"], panel["offset_x"]
+            if rotation == 1:
+                row = panel["gram_width"] - height - row
+            else:
+                column = panel["gram_height"] - width - column
+            if not (0 <= column <= panel["gram_height"] - width and
+                    0 <= row <= panel["gram_width"] - height):
                 raise ValueError(f"{panel_where}.offsets place canvas outside GRAM")
             check_int(panel["madctl"], 0, 255, f"{panel_where}.madctl")
-            if panel["madctl"] & 0xf0 != 0xb0:
-                raise ValueError(f"{panel_where}.madctl: incompatible with rotation 3")
+            orientation = 0x60 if rotation == 1 else 0xa0
+            if panel["madctl"] & 0xe0 != orientation:
+                raise ValueError(f"{panel_where}.madctl: incompatible with rotation {rotation}")
             for name in ("invert", "three_wire"):
                 check_bool(panel[name], f"{panel_where}.{name}")
             frequency = check_int(
@@ -232,6 +238,8 @@ def load_device(settings: Path) -> tuple[dict, dict, list[str], list[str]]:
                     check_int(byte, 0, 255, field + ".data")
             normalized[kind] = dict(
                 panel=panel,
+                column=column,
+                row=row,
                 pins=pins(config["pins"], ("mosi", "sclk", "cs", "dc", "reset"), where + ".pins"),
                 frequency=frequency,
             )
@@ -370,8 +378,8 @@ def generated_headers(profile, config):
             )
         result["device_display.h"] = (
             '#pragma once\n#include "modules/st7789/config.h"\nnamespace flint::board {\n'
-            f'inline constexpr int St7789ColumnOffset = {p["gram_height"] - p["height"] - p["offset_y"]};\n'
-            f'inline constexpr int St7789RowOffset = {p["offset_x"]};\n'
+            f'inline constexpr int St7789ColumnOffset = {display["column"]};\n'
+            f'inline constexpr int St7789RowOffset = {display["row"]};\n'
             f'inline constexpr uint8_t St7789Madctl = {p["madctl"]};\n'
             'inline constexpr flint::modules::St7789InitCommand St7789Init[]{\n' + commands + '};\n}\n'
         )

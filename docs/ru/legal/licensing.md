@@ -27,7 +27,7 @@
 ## Связанные руководства
 
 - [ARCHITECTURE](../architecture/overview.md).
-- [BOARD](../hardware/spark-s3-supermini.md).
+- [BOARD](../hardware/spark.md).
 - [COMPANION-PROTOCOL](../architecture/companion-protocol.md).
 - [CONFIGURATION](../development/configuration.md).
 - [ESP-IDF](../getting-started/building.md).

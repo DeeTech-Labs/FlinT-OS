@@ -28,7 +28,7 @@ static TaskHandle_t coreTask{};
 static uint64_t maxTickUs{}, maxFrameUs{};
 struct Counters {
     uint64_t loops{}, usbWakes{}, timedWakes{}, bleWakes{}, txWakes{}, sessionWakes{}, requests{},
-        requestErrors{}, maxRequestUs{}, maxSceneUs{};
+        requestErrors{}, maxRequestUs{}, maxSceneUs{}, maxTouchUs{};
     size_t internalFree{}, internalLargest{}, psramFree{}, psramLargest{};
 };
 static Counters counters;
@@ -207,6 +207,12 @@ void appSetup(bool trustReady) {
         deviceHardwareDiagnostics(values);
         bleLinkDiagnostics(values);
         values["touch_ready"] = touchReady() ? "1" : "0";
+#if FLINT_HAS_TOUCH
+        const auto touch = touchQueueStats();
+        values["touch_max_us"] = std::to_string(counters.maxTouchUs);
+        values["touch_coalesced"] = std::to_string(touch.coalesced);
+        values["touch_overflows"] = std::to_string(touch.overflows);
+#endif
         return values;
     };
     platform.power = devicePowerStatus;
@@ -298,7 +304,12 @@ void appLoop() {
     bleLinkMaintain();
     if (reason & CoreWakeTouch)
         touchInterrupt();
+#if FLINT_HAS_TOUCH
+    const auto touchStart = esp_timer_get_time();
     touchMaintain();
+    counters.maxTouchUs =
+        std::max(counters.maxTouchUs, uint64_t(esp_timer_get_time() - touchStart));
+#endif
     if (reason & CoreWakeButtons)
         deviceButtonsInterrupt();
     deviceHardwareMaintain();

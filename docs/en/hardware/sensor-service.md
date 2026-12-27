@@ -6,14 +6,16 @@ The OS backend transports bounded desired snapshots and one latest sample per so
 Lua or reads Core state; it only notifies the owner task that transport data is available.
 
 One conditional FreeRTOS worker owns all I2C, including touch/RTC, and battery ADC.
-Without these configured modules its task and mailbox/cache are compiled out. The active
-flint_spark still selects ST7789 only; this change does not activate the future profile.
+Without these configured modules its task and mailbox/cache are compiled out. The `flint_spark`
+profile enables the CST816, QMI8658, PCF85063 and battery ADC.
 The catalog comes from configuration; public sensor handles/chip ID checks start on demand.
 
-CST816 reset uses10/200ms deadlines. IRQ wakes the worker; contacts use16ms reads. Touch
-is serviced between I2cDevice transfers (5ms timeout each). Core drains up to16 raw records
-with acquisition generation. Overflow cancels gestures; stale generations are suppressed
-until release. Physical latency remains unverified.
+CST816 reset uses 10 ms and 200 ms delays. Contact changes wake the worker via GPIO14
+with a pull-up. Reads during contact are at least 16 ms apart, even with repeated
+interrupts. The worker services touch between I2C transfers with a 5 ms timeout each.
+Core drains up to 16 records per pass. Under pressure the queue merges intermediate
+motion from the same contact. Overflow cancels the gesture. A finger held across an
+application change must be released before starting a new gesture.
 
 BMP/BME: forced12ms conversions then sleep, minimum1000ms/default5000ms; Bosch init uses
 one transaction per worker turn. VEML7700: minimum500ms/default1000ms, gain1/8,100ms
@@ -47,9 +49,8 @@ CST816 raw transfers use a separate driver.
 
 ## Build and migration
 
-ESP-IDF6.1, ESP32-S3 and IgniteSDK ContractRevision0x20261115 are required. Until the SDK
-is committed/pinned, configure -DFLINT_PLATFORM_DIR=../Flint-IgniteSDK; configure rejects
-older SDKs. Rebuild packages for the incompatible revision. Partition layout and storage
+ESP-IDF6.1, ESP32-S3 and IgniteSDK ContractRevision0x20261115 are required. CMake checks
+the contract revision in `platform/`. Rebuild packages for the incompatible revision. Partition layout and storage
 formatting are unchanged; /storage/packages/settings.bin and grants.bin remain in place.
 Existing grants never implicitly authorize new sensor permissions.
 
@@ -67,7 +68,7 @@ PWM deadline stop runs on the Core event loop: physical overrun under task conte
 
 ## SDK revision
 
-The sensor SDK is pinned to commit `80718d7` in `platform/`. Normal builds use this submodule; an external FLINT_PLATFORM_DIR is only needed for deliberate SDK development.
+Normal builds use the `platform/` submodule. Only set an external `FLINT_PLATFORM_DIR` when developing the SDK.
 
 
 ## Background service VM model policy

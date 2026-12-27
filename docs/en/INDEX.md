@@ -21,7 +21,7 @@
 ## References
 
 - [Tools](development/tools.md), [repository layout](development/repository-layout.md).
-- [Spark Super Mini](hardware/spark-s3-supermini.md), [inactive Waveshare](hardware/waveshare-touch-preparation.md).
+- [FlinT Spark](hardware/spark.md).
 - [Sensor worker/system policies/acceptance](hardware/sensor-service.md).
 - [Companion](architecture/companion-protocol.md), [performance counters](development/testing.md).
 
@@ -37,4 +37,4 @@
 - [Support](project/support.md), [security](project/security.md), [code of conduct](project/code-of-conduct.md).
 - [Licensing](legal/licensing.md), [commercial](legal/commercial-license.md), [community](legal/community-exception.md), [hardware](legal/hardware-license.md), [SDK developer permission](legal/sdk-development-permission.md), [trademarks](legal/trademarks.md).
 
-Historical reports apply only to their stated revision/board/conditions. Host tests/builds do not validate a new physical configuration. Future TOML is inactive.
+Historical reports apply only to their stated revision/board/conditions. Host tests/builds do not validate a new physical configuration.

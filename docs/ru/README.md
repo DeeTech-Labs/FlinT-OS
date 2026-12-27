@@ -21,7 +21,7 @@
 ## Справочники
 
 - [Tools](development/tools.md), [repository layout](development/repository-layout.md).
-- [Spark Super Mini](hardware/spark-s3-supermini.md), [inactive Waveshare](hardware/waveshare-touch-preparation.md).
+- [FlinT Spark](hardware/spark.md).
 - [Sensor worker/system policies/acceptance](hardware/sensor-service.md).
 - [Companion](architecture/companion-protocol.md), [performance counters](development/testing.md).
 
@@ -37,4 +37,4 @@
 - [Support](../../SUPPORT.md), [security](../../SECURITY.md), [code of conduct](../../CODE_OF_CONDUCT.md).
 - [Licensing](legal/licensing.md), [commercial](legal/commercial-license.md), [community](legal/community-exception.md), [hardware](legal/hardware-license.md), [SDK developer permission](legal/sdk-development-permission.md), [trademarks](legal/trademarks.md).
 
-Локальные результаты аппаратных прогонов храните в `temp/` и отчёте задачи. Host tests и build не подтверждают физическую конфигурацию. Future TOML неактивен.
+Локальные результаты аппаратных прогонов храните в `temp/` и отчёте задачи. Host tests и build не подтверждают физическую конфигурацию.

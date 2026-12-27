@@ -9,6 +9,10 @@ void touchInterrupt();
 uint64_t touchNextWake();
 
 // Only present when the selected board configures a touch controller.
+struct TouchQueueStats {
+    uint32_t coalesced{}, overflows{};
+};
+TouchQueueStats touchQueueStats();
 bool touchWorkerBegin();
 void touchWorkerMaintain(uint64_t at);
 void touchWorkerInterrupt();

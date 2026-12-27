@@ -65,7 +65,7 @@ Create a standalone project with the shared compiler instead of registering nati
 
 ## Boards & partitions
 
-- Hardware: [Spark board guide](../hardware/spark-s3-supermini.md)
+- Hardware: [Spark board guide](../hardware/spark.md)
 - Flash map: `config/partitions.csv` (dual application slots + `factory` + `storage`)
 
 ## Naming

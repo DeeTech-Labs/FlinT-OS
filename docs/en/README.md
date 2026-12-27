@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml"><img src="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml/badge.svg?branch=main" alt="Platform and S3 CI status" height="30"></a>
-  <a href="hardware/spark-s3-supermini.md"><img src="../../resources/docs/badges/spark.svg" alt="Spark board profile for ESP32-S3" height="30"></a>
+  <a href="hardware/spark.md"><img src="../../resources/docs/badges/spark.svg" alt="Spark board profile for ESP32-S3" height="30"></a>
   <a href="#documentation-index"><img src="../../resources/docs/badges/docs.svg" alt="FlinT OS documentation index" height="30"></a>
   <a href="../../LICENSE"><img src="../../resources/docs/badges/license.svg" alt="PolyForm Noncommercial 1.0.0 license" height="30"></a>
 </p>
@@ -30,14 +30,14 @@ You need Git, an activated **ESP-IDF 6.1.0** environment, and Python **3.11+**. 
 ```sh
 git submodule update --init --recursive
 python -m pip install Pillow
-python tools/select_device.py --device flint_spark --build
+python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build
 ```
 
 This only builds: no board is required. It produces `flint_os.bin` and `factory.bin`, using the pinned [IgniteSDK](../../platform/README.md) in `platform/`. See the [build guide](getting-started/building.md) for ESP-IDF setup, isolated builds and direct `idf.py` commands.
 
 ## Flashing
 
-Before writing firmware, verify the [board revision and display wiring](hardware/spark-s3-supermini.md). Back up important data on an existing device. First-time provisioning writes the firmware, partition table and factory image; an application-only OTA update does not replace it. [Flashing commands](getting-started/building.md) · [Connect with Flare and recover a device](getting-started/device-use.md).
+Before writing firmware, verify the [board revision and pin assignments](hardware/spark.md). Back up important data and migrate it before flashing if the partition layout differs. First-time provisioning writes the firmware, partition table and factory image. An application-only OTA update does not replace it. [Flashing commands](getting-started/building.md) · [Connect with Flare and recover a device](getting-started/device-use.md).
 
 ## Application controls
 
@@ -45,7 +45,7 @@ Use **Ignite Hub** in [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare)
 
 ## Spark hardware
 
-The `flint_spark` profile uses the **ESP32-S3 Super Mini** and a **240×280 ST7789** display (280×240 landscape UI). The verified board has 4 MiB Flash and 2 MiB Quad PSRAM. Touch, buttons and battery are not configured in the active profile; the Waveshare configuration is inactive. [Pinout](hardware/spark-s3-supermini.md) · [Flash layout and migration](development/configuration.md).
+The `flint_spark` profile targets the **ESP32-S3** with a 240×280 ST7789V2 display and a 280×240 UI. It enables touch input, backlight, IMU, RTC, battery voltage measurement, buzzer, power control and buttons. Spark uses 16 MiB of QIO flash and 8 MiB of octal PSRAM at 80 MHz. To connect, update Flare to a build that supports `flint_spark`. [Pinout](hardware/spark.md) · [Flash layout and migration](development/configuration.md).
 
 ## Project layout and testing
 
@@ -89,8 +89,7 @@ FlinT OS is developed by [DeeTech Labs](https://github.com/DeeTech-Labs) and the
 
 ### Hardware
 
-- [Spark S3 Super Mini](hardware/spark-s3-supermini.md).
-- [Waveshare touch preparation](hardware/waveshare-touch-preparation.md).
+- [FlinT Spark](hardware/spark.md).
 
 ### Development
 

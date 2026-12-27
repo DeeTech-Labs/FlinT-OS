@@ -9,12 +9,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which("cmake"), "CMake is not installed")
 class CMakeLayoutTests(unittest.TestCase):
-    def sdk_fixture(self, work, revision):
+    def sdk_fixture(self, work, revision, profile="flint_spark"):
         (work / "cmake").mkdir()
         shutil.copyfile(ROOT / "cmake/flint_platform.cmake", work / "cmake/flint_platform.cmake")
         header = work / "platform/include/flint/contracts.h"
         header.parent.mkdir(parents=True)
-        header.write_text(f"inline constexpr uint32_t ContractRevision = {revision};\n", encoding="utf-8")
+        header.write_text(f"inline constexpr uint32_t ContractRevision = {revision};\n"
+                          f'inline constexpr std::string_view DeviceProfile = "{profile}";\n',
+                          encoding="utf-8")
         script = work / "check.cmake"
         script.write_text(
             f'include("{work.as_posix()}/cmake/flint_platform.cmake")\n'
@@ -40,6 +42,16 @@ class CMakeLayoutTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("ContractRevision 0x20261115", result.stderr)
             self.assertIn("-DFLINT_PLATFORM_DIR=../Flint-IgniteSDK", result.stderr)
+            self.assertFalse((work / "sdk-path.txt").exists())
+
+    def test_wrong_profile_is_rejected_even_when_contract_matches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            script = self.sdk_fixture(work, "0x20261115", "flint_spark_old")
+            result = subprocess.run(["cmake", "-P", str(script)], cwd=work,
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("flint_spark SDK device profile", result.stderr)
             self.assertFalse((work / "sdk-path.txt").exists())
 
     def test_version_header_is_generated_in_build_directory(self):

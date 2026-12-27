@@ -9,10 +9,15 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Use the onboard display, touch, IMU, RTC, battery ADC, backlight, buzzer and buttons by default on [FlinT Spark](docs/en/hardware/spark.md). Regenerate local SDK configuration for 16 MiB flash and octal PSRAM. Partition offsets and background limits are unchanged.
+- Rotate Spark's landscape display and touch coordinates together by 180°. The board generator accepts both landscape orientations and validates the ST7789 address mode.
+- Spark reports the profile ID `flint_spark` over Companion. Update Flare and the firmware together using IgniteSDK `92273cc`. Declarative clock faces now accept swipes from the center. The launcher caches catalog rows and batches icon reads.
+- Prefer PSRAM for general allocations larger than 4 KiB and reserve 64 KiB of internal memory for internal-only requests. Application memory checks remain in place.
 - Pin IgniteSDK `80718d7` for package recovery, fairer background scheduling, bounded service memory and text updates, reliable IPC completion notifications under queue pressure, fewer package reads, and faster RGB565 drawing. The SDK contract, package formats, and factory source assets are unchanged.
 - Avoid scheduling another Core pass when a USB reply or event finishes and no buffered request remains; partial writes and pending requests still make progress.
 - Release USB parser and outgoing frame storage when a physical session closes, rather than retaining unused frame buffers between connections.
-- Pack ST7789 updates into the existing DMA stripe. Spark startup and recovery now use 120 pixel transfers instead of 240; narrow updates need fewer transfers without changing the pixels sent.
+- Drive the display at 40 MHz and send six rows per DMA transfer. A full frame takes 40 pixel transfers. Spark defaults to a 240 MHz CPU clock.
+- Coalesce repeated touch reports and intermediate motion under load while preserving release and cancellation. Expose touch processing time and queue counters in Companion diagnostics.
 - Mount LittleFS before checking for erased user storage. Fresh Spark storage is checked with 1 KiB reads, while an already mounted volume skips the raw scan entirely. Nonempty volumes are still never autoformatted.
 - Pin the SDK fix that refreshes dispatch time after autostart loading, preventing an immediate invalid_state fault on advancing real clocks; stopped instances report zero current memory.
 - Keep local device-run results outside published documentation; retain reusable verification instructions and remove stale report links.
@@ -21,12 +26,11 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Integrate SDK `8d53e1b` / breaking contract `0x20261115` and FLM3 component manifests; rebuild firmware and factory packages together. Installed incompatible package data and grants are retained.
 - Move shared I2C/ADC and touch/RTC access to one demand-driven hardware worker with bounded mailboxes, recovery generations and prioritized touch; remove the former Core-task sensor polling and direct measurement helpers.
 - Integrate the SDK sensor/RTC/output contract and reject incompatible SDK configurations early. See [sensor integration and hardware acceptance](docs/en/hardware/sensor-service.md).
-- Keep Spark configuration directly under `config/devices/flint_spark/` with model ID `flint_spark`; retain the future Waveshare-based hardware as an inactive `device.future.toml` alongside the active configuration.
 - Configure each device with one self-contained `device.toml`, including panel parameters; discover profiles automatically, generate C++/CMake settings and exclude unselected hardware drivers. Device tooling now requires Python 3.11 or newer.
 - Integrate the pinned SDK icon/touch/UI contract and generate registries and factory packages in the build directory without rewriting SDK sources.
 - Render the application grid with 48 px color/theme icons, clipped alpha composition and bounded resource caching; rebuild factory packages for FLM3/FLIM v2.
 - Move firmware sources to `src/`, board/version settings to `config/`, and branding/documentation assets to `resources/`; group RU/EN documentation by topic and generate board/version/factory artifacts in build directories. Preserve local `menuconfig` settings in `config/sdkconfig`.
-- Rebuild factory screens for touch: right-edge Apps navigation, inertial grid scrolling, Settings controls and English/Russian labels.
+- Swipe left anywhere on the default clock to open Apps. The app grid supports inertial scrolling and includes Settings with English and Russian labels.
 - Show a protected factory Ignite splash only on physical power-on, then restore the selected clock without blocking command handling.
 - Display actual transfer/verification progress, package-operation results, application failures, pairing comparisons and access-change notices. Keep confirmation in Flare and recovery independent of package storage.
 
@@ -39,9 +43,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ### Added
 - Cooperative background-service admission using live internal heap, a model-wide memory/CPU pool, low-voltage pause policy and a factory Services screen for offline start/stop/pause/autostart/revoke. Spark limits are provisional until physical measurements.
 - System battery-voltage freshness, verified asynchronous RTC write/readback, debounced focused buttons, muted/rate-limited buzzer control and diagnostic scheduling counters.
-- Add optional shared-I2C QMI8658C/PCF85063A drivers, calibrated battery ADC, PWM backlight/buzzer and GPIO power/buttons for future Spark hardware; keep its explicit Waveshare pin-revision draft inactive.
+- Add shared-I2C QMI8658C/PCF85063A drivers, calibrated battery ADC, PWM backlight/buzzer and GPIO power/buttons.
 - Add optional BMP280/BME280 forced measurements and VEML7700 ambient light readings with Core deadlines and no periodic polling. Document module usage in headers under `flint::modules`.
-- Add Core-task touch input with generation-safe cancellation, bounded active sampling and a gated CST816 driver; prepare Waveshare wiring without changing the selected Spark profile.
+- Add Core-task touch input with generation-safe cancellation, bounded active sampling and a gated CST816 driver.
 - Protocol v1 correlated settings/face commands with validation and atomic persistence.
 - Persistent Studio face with configurable colors, text placement and 16x16 icon.
 - NimBLE companion GATT service for INFO/STATUS/TIME with bounded indications.
@@ -52,6 +56,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Limit active CST816 readings to one per 16 ms. Contact state changes wake the hardware worker, and repeated interrupts leave the next read deadline intact.
+- Keep the first gesture after startup or an application change, even when the touch controller reported an idle sample in the previous screen. A held contact still cannot cross application boundaries.
 - Deliver IPC messages queued during a service pause or immediately after resume, including the low-energy exit notification.
 - Start the optional PWM buzzer when ESP-IDF accepts the frequency. Report frequency errors before resuming an idle timer or changing the tone deadline.
 - Drive the optional PWM buzzer and backlight low before pausing their timers, so switching them off no longer depends on another PWM cycle.

@@ -1,9 +1,10 @@
 #include "display/display.h"
 #include "board/device_config.h"
-#include "modules/st7789/st7789.h"
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
+#include "hardware/peripherals.h"
+#include "modules/st7789/st7789.h"
 #include <array>
 #include <climits>
 #include <cstdlib>
@@ -21,16 +22,19 @@ namespace {
 struct Transfer {
     bool data;
     std::vector<uint8_t> bytes;
+    bool operator==(const Transfer &) const = default;
 };
 struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
+    bool failBacklight{};
+    int backlightCalls{}, backlightAtTransfer{};
     int failTransfer{}, attempts{}, allocations{}, frees{}, busFrees{}, deviceRemovals{};
     int command{}, x0{}, x1{}, y0{}, y1{}, x{}, y{};
     size_t pixelBytes{}, pixelWrites{};
     spi_bus_config_t busConfig{};
     spi_device_interface_config_t deviceConfig{};
     std::vector<Transfer> transfers;
-    std::vector<unsigned> delays;
+    std::vector<unsigned> delays, resetLevels;
     std::array<uint16_t, 280 * 240> gram{};
 };
 Fake &fake() {
@@ -60,25 +64,19 @@ bool hasCommand(uint8_t command) {
 }
 void driverTests() {
     auto &s = fake();
+    const std::vector<Transfer> init{{false, {0x01}}, {false, {0x11}}, {false, {0x13}},
+        {false, {0x21}}, {false, {0x3a}}, {true, {0x55}}, {false, {0x36}}, {true, {0x70}}};
     {
         flint::modules::St7789 panel;
         CHECK(panel.setWindow(0, 0, 1, 1) == ESP_ERR_INVALID_STATE);
         CHECK(panel.begin() == ESP_OK);
-        CHECK(s.busConfig.mosi_io_num == 11 && s.busConfig.sclk_io_num == 12);
-        CHECK(s.busConfig.miso_io_num == -1 && s.busConfig.max_transfer_sz == 1120);
-        CHECK(s.deviceConfig.spics_io_num == 10 && s.deviceConfig.clock_speed_hz == 80000000);
-        CHECK(s.deviceConfig.flags == (SPI_DEVICE_HALFDUPLEX | SPI_DEVICE_3WIRE));
-        CHECK(s.delays == (std::vector<unsigned>{8, 64, 130}));
-        CHECK(commandData(0xb0).bytes == (std::vector<uint8_t>{0x00, 0xc0}));
-        CHECK(commandData(0xe0).bytes ==
-            (std::vector<uint8_t>{0xd0, 0x00, 0x02, 0x07, 0x0a, 0x28, 0x32, 0x44, 0x42, 0x06, 0x0e,
-                0x12, 0x14, 0x17}));
-        CHECK(commandData(0xe1).bytes ==
-            (std::vector<uint8_t>{0xd0, 0x00, 0x02, 0x07, 0x0a, 0x28, 0x31, 0x54, 0x47, 0x0e, 0x1c,
-                0x17, 0x1b, 0x1e}));
-        CHECK(commandData(0x36).bytes == std::vector<uint8_t>{0xb8});
-        CHECK(commandData(0x3a).bytes == std::vector<uint8_t>{0x55});
-        CHECK(hasCommand(0x21) && !hasCommand(0x29));
+        CHECK(s.busConfig.mosi_io_num == 7 && s.busConfig.sclk_io_num == 6);
+        CHECK(s.busConfig.miso_io_num == -1 && s.busConfig.max_transfer_sz == 3360);
+        CHECK(s.deviceConfig.spics_io_num == 5 && s.deviceConfig.clock_speed_hz == 40000000);
+        CHECK(s.deviceConfig.flags == SPI_DEVICE_HALFDUPLEX);
+        CHECK(s.resetLevels == (std::vector<unsigned>{0, 1}));
+        CHECK(s.delays == (std::vector<unsigned>{8, 64, 150, 255, 10}));
+        CHECK(s.transfers == init);
         const auto attempts = s.attempts;
         CHECK(panel.begin() == ESP_OK && s.attempts == attempts);
         clearTransfers();
@@ -111,7 +109,7 @@ void driverTests() {
         s.failTransfer = 0;
     }
     CHECK(!s.bus && s.busFrees == 1 && s.deviceRemovals == 1);
-    for (int attempt = 1; attempt <= 27; ++attempt) {
+    for (int attempt = 1; attempt <= int(init.size()); ++attempt) {
         clearTransfers();
         s.failTransfer = attempt;
         flint::modules::St7789 panel;
@@ -139,11 +137,17 @@ void driverTests() {
 }
 void displayTests() {
     auto &s = fake();
+    CHECK(FLINT_HAS_BACKLIGHT && FLINT_BACKLIGHT_OUTPUT == 15);
+    s.failBus = true;
+    displayBegin();
+    CHECK(s.backlightCalls == 0);
+    s.failBus = false;
     clearTransfers();
     displayBegin();
     CHECK(s.pixelBytes == 280 * 240 * 2);
-    CHECK(s.pixelWrites == 120);
+    CHECK(s.pixelWrites == 40);
     CHECK(s.transfers.back().bytes == std::vector<uint8_t>{0x29});
+    CHECK(s.backlightCalls == 1 && s.backlightAtTransfer == s.attempts);
     CHECK(std::all_of(s.gram.begin(), s.gram.end(), [](auto c) { return c == 0x1082; }));
     flint::Core core("", "", {});
     FlintRender::Scene scene;
@@ -153,13 +157,22 @@ void displayTests() {
     std::array<uint16_t, 280 * 240> expected{};
     FlintRender::Canvas canvas(expected.data(), 280, 240);
     core.paint(scene, canvas);
+    // A failed brightness request is reported but does not disable rendering.
+    flint::Values diagnostics;
+    displayDiagnostics(diagnostics);
+    const auto errors = std::stoul(diagnostics.at("display_errors"));
+    s.failBacklight = true;
+    displayBegin();
+    s.failBacklight = false;
+    displayDiagnostics(diagnostics);
+    CHECK(std::stoul(diagnostics.at("display_errors")) == errors + 1);
     clearTransfers();
     const auto allocations = s.allocations;
     displayScene(core, scene);
     CHECK(s.gram == expected);
     CHECK(s.allocations == allocations);
     CHECK(s.pixelBytes == 280 * 240 * 2);
-    CHECK(s.transfers.size() == 5 + 120); // Two-row synchronous stripes.
+    CHECK(s.transfers.size() == 5 + 40); // Six-row synchronous stripes.
     clearTransfers();
     displayScene(core, scene);
     CHECK(s.transfers.empty());
@@ -170,14 +183,14 @@ void displayTests() {
     clearTransfers();
     displayScene(core, scene);
     CHECK(s.gram == expected && s.gram != old);
-    CHECK(s.pixelBytes == 13 * 9 * 2);  // union of old and new odd-width rectangles
+    CHECK(s.pixelBytes == 13 * 9 * 2); // union of old and new odd-width rectangles
     CHECK(s.pixelWrites == 1 && s.transfers.size() == 6);
     CHECK(commandData(0x2a).bytes == (std::vector<uint8_t>{0, 37, 0, 49}));
     clearTransfers();
     displayRecovery("Test error");
     CHECK(s.allocations == allocations);
     CHECK(s.pixelBytes == 280 * 240 * 2);
-    CHECK(s.pixelWrites == 120);
+    CHECK(s.pixelWrites == 40);
     expected.fill(0x1082);
     FlintRender::Canvas recovery(expected.data(), 280, 240);
     const int ascent = FlintRender::be32(FlintRender::fontData(FlintRender::Body) + 16);
@@ -303,7 +316,7 @@ void displayTests() {
         int width;
         size_t writes;
     };
-    constexpr Update updates[]{{1, 1}, {13, 6}, {140, 60}, {279, 120}};
+    constexpr Update updates[]{{1, 1}, {13, 2}, {140, 20}, {279, 40}};
     for (const auto [width, writes] : updates) {
         FlintRender::Scene strip;
         FlintRender::rect(strip, 0, 0, 280, 240, 0x0842);
@@ -393,14 +406,26 @@ esp_err_t spi_device_transmit(spi_device_handle_t, spi_transaction_t *transactio
     return ESP_OK;
 }
 esp_err_t gpio_config(const gpio_config_t *config) {
-    CHECK(config->pin_bit_mask == ((1ULL << 4) | (1ULL << 5)));
+    CHECK(config->pin_bit_mask == ((1ULL << 4) | (1ULL << 8)));
+    CHECK(config->mode == GPIO_MODE_OUTPUT);
     return ESP_OK;
 }
 esp_err_t gpio_set_level(gpio_num_t pin, uint32_t value) {
-    if (pin == FLINT_TFT_DC)
+    if (pin == 4)
         fake().dc = value != 0;
-    else
-        CHECK(pin == FLINT_TFT_RST);
+    else {
+        CHECK(pin == 8);
+        fake().resetLevels.push_back(value);
+    }
+    return ESP_OK;
+}
+esp_err_t deviceBacklight(unsigned percent) {
+    auto &s = fake();
+    CHECK(percent == 100);
+    ++s.backlightCalls;
+    s.backlightAtTransfer = s.attempts;
+    if (s.failBacklight)
+        return ESP_FAIL;
     return ESP_OK;
 }
 void vTaskDelay(TickType_t ticks) {

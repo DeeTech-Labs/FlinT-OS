@@ -5,8 +5,8 @@
 ## Подготовка
 
 Сначала воспроизведите [build](../getting-started/building.md) и [host/tooling tests](testing.md).
-Проверьте активный `device.toml`, datasheet и электрическую ревизию платы. Future-файл
-не является активной схемой. Не меняйте Flash layout/PSRAM/GPIO только ради успешного build.
+Проверьте активный `device.toml`, datasheet и электрическую ревизию платы.
+Не меняйте Flash layout/PSRAM/GPIO только ради успешного build.
 Shared API/permissions/Runtime меняются в owning SDK, не в `platform/` как скрытая локальная правка.
 
 ## Добавить модуль
@@ -61,7 +61,7 @@ Low-voltage policy использует fresh cached voltage, не SOC/charging.
 Запустите tooling, соответствующие tests/host (timeouts, calibration, saturation/recovery),
 SDK broker/sensor_core/background_core, затем ESP32-S3 build с выбранными и невыбранными
 модулями. Проверьте generated/board/device.cmake: исходники/dependencies действительно исключены.
-Не используйте future TOML как доказательство физической работоспособности.
+Конфигурация в TOML не подтверждает работу модулей на плате.
 
 Аппаратный отчёт: маркировка/revision, питание/pull-ups, I2C/ADC counters/durations, touch
 под sampling/Flash, heap/PSRAM/stack watermark, sample age/gaps/coalescing, BLE/USB/install,

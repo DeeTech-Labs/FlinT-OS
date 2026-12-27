@@ -2,10 +2,10 @@
 
 # Интеграция SDK и touch/UI
 
-OS использует SDK `ContractRevision=0x20261115`, закреплённый commit `80718d7` в `platform/`. Обычная сборка использует submodule. Для намеренной разработки SDK допускается явный `FLINT_PLATFORM_DIR`. См. [сервис датчиков](../hardware/sensor-service.md).
+OS использует SDK из подмодуля `platform/` с `ContractRevision=0x20261115` и `DeviceProfile="flint_spark"`. Для подключения нужна сборка Flare с этим же идентификатором. Для намеренной разработки SDK допускается явный `FLINT_PLATFORM_DIR`. См. [сервис датчиков](../hardware/sensor-service.md).
 
 ```sh
-idf.py -B build/sdk-integration -DSDKCONFIG=config/sdkconfig -DIDF_TARGET=esp32s3 build
+idf.py -B build/sdk-integration -DSDKCONFIG=build/sdk-integration/sdkconfig -DIDF_TARGET=esp32s3 build
 ```
 
 Генерация принадлежит SDK: `cmake/FlintGenerate.cmake` создаёт реестры и пакеты в `<build>/generated/sdk/`. OS использует сгенерированные заголовки перед исходными и формирует `factory.bin` из этих же системных пакетов. Примеры при сборке прошивки пропускаются; исходники SDK не перезаписываются. Подробности: [руководство SDK](../../../platform/docs/ru/SDK.md#генерация-без-изменения-исходников).

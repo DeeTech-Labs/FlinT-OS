@@ -40,9 +40,11 @@ target_include_directories(touch_tests PRIVATE ../../src)
 target_link_libraries(touch_tests PRIVATE Flint::Platform)
 add_test(NAME touch_input COMMAND touch_tests)
 
-add_executable(cst816_tests cst816.cpp ../../src/modules/cst816/cst816.cpp)
-target_include_directories(cst816_tests PRIVATE cst816_idf ../../src)
-target_compile_features(cst816_tests PRIVATE cxx_std_20)
+add_executable(cst816_tests cst816.cpp ../../src/modules/cst816/cst816.cpp
+    ../../src/modules/cst816/touch.cpp ../../src/input/touch_state.cpp)
+target_include_directories(cst816_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    cst816_idf peripherals_idf idf ../../src)
+target_link_libraries(cst816_tests PRIVATE Flint::Platform)
 add_test(NAME cst816_driver COMMAND cst816_tests)
 
 # Compile absent-device adapters without any peripheral driver headers/dependencies.

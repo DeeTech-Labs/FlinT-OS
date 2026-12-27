@@ -25,5 +25,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/flint_device.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/flint_codegen.cmake")
 project(flint_os)
 
+if(NOT (CONFIG_ESPTOOLPY_FLASHSIZE_16MB AND CONFIG_SPIRAM AND
+        CONFIG_SPIRAM_MODE_OCT AND CONFIG_SPIRAM_SPEED_80M))
+    message(FATAL_ERROR
+        "FlinT Spark requires 16 MiB flash and 80 MHz octal PSRAM. "
+        "Regenerate ${SDKCONFIG} from config/sdkconfig.defaults or pass -DSDKCONFIG=<fresh-path>.")
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/flint_firmware.cmake")
 littlefs_create_partition_image(factory "${FLINT_FACTORY_DIR}" FLASH_IN_PROJECT)

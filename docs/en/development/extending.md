@@ -3,7 +3,7 @@
 [Index](../README.md) · [Canonical Russian](../../ru/development/extending.md) · [Configuration](configuration.md)
 
 Reproduce [build](../getting-started/building.md) and [tests](testing.md) first. Check active
-TOML, datasheet/electrical revision; future config is not active wiring. Do not change
+TOML, datasheet and electrical revision. Do not change
 partitions/PSRAM/GPIO to make a build pass. Shared contracts belong in owning SDK.
 
 ## Add a module/source

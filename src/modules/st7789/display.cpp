@@ -33,7 +33,8 @@ union DisplayScratch {
 };
 static_assert(Width <= FLINT_FB_MAX_W);
 static_assert(std::is_trivially_copyable_v<FlintRender::Scene>);
-static_assert(sizeof(DisplayScratch) == sizeof(FlintRender::Scene));
+static_assert(sizeof(DisplayScratch) == sizeof(DisplayScratch::row));
+static_assert(sizeof(DisplayScratch::row) <= 4092);
 // The stripe holds at least two full rows. Keep non-final RGB565 writes word-sized
 // even for odd window widths; the last write never pads past the window.
 constexpr int stripeRows(int width) {

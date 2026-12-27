@@ -6,4 +6,4 @@ The target model for DeeTech Labs' own hardware designs permits study, modificat
 
 Commercial fabrication using licensed designs should require a separate written agreement. No brand rights, ownership of third-party boards or components, functional ideas or independent implementations is granted or claimed. Mandatory safety and legal requirements remain; no additional warranties are intended.
 
-Existing file licenses remain applicable until a final text and explicit scope are adopted. This draft does not relicense pinouts, ESP32-S3 Super Mini or ST7789 or claim them as DeeTech Labs designs.
+Existing file licenses remain applicable until a final text and explicit scope are adopted. This draft does not relicense pinouts, ESP32-S3 or ST7789 or claim them as DeeTech Labs designs.

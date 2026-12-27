@@ -18,15 +18,21 @@ flint::modules::Cst816 controller;
 flint::input::TouchState state;
 using Raw = flint::hardware::RawTouch;
 flint::hardware::TouchRecords records;
-bool ready{}, sampling{};
-uint64_t generation{}, nextRead = UINT64_MAX;
+bool ready{}, sampling{}, wakeSent{};
+uint64_t generation{}, nextRead{};
 unsigned invalidSamples{};
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 flint::Error post(void *, flint::InputEvent event) {
     return corePostInput(event);
 }
 void IRAM_ATTR wake(void *) {
-    deviceHardwareWakeFromIsr();
+    // Coalesce edges until the worker starts the next transfer, even across worker passes.
+    portENTER_CRITICAL_ISR(&lock);
+    const bool notify = !wakeSent;
+    wakeSent = true;
+    portEXIT_CRITICAL_ISR(&lock);
+    if (notify)
+        deviceHardwareWakeFromIsr();
 }
 } // namespace
 // Hardware-worker entry points never invoke Core or Lua.
@@ -35,19 +41,18 @@ bool touchWorkerBegin() {
         FLINT_TOUCH_CONFIG, wake, nullptr, deviceI2cBus(), uint64_t(esp_timer_get_time() / 1000));
     portENTER_CRITICAL(&lock);
     ready = false;
+    wakeSent = false;
     portEXIT_CRITICAL(&lock);
     sampling = false;
-    nextRead = error == ESP_OK ? controller.nextInitWake() : UINT64_MAX;
+    nextRead = 0;
     return error == ESP_OK;
 }
 void touchWorkerInterrupt() {
-    if (controller.ready()) {
+    if (controller.ready())
         sampling = true;
-        nextRead = 0;
-    }
 }
 uint64_t touchWorkerNextWake() {
-    return nextRead;
+    return sampling ? nextRead : controller.nextInitWake();
 }
 void touchWorkerMaintain(uint64_t at) {
     if (controller.nextInitWake() != UINT64_MAX) {
@@ -57,16 +62,16 @@ void touchWorkerMaintain(uint64_t at) {
             ready = controller.ready();
             portEXIT_CRITICAL(&lock);
         }
-        nextRead = controller.nextInitWake();
         if (!controller.ready())
             return;
         sampling = true;
-        nextRead = 0;
     }
     if (!sampling || at < nextRead)
         return;
     portENTER_CRITICAL(&lock);
     const auto acquisitionGeneration = generation;
+    // An edge during the read may start a new contact just as this one ends.
+    wakeSent = false;
     portEXIT_CRITICAL(&lock);
     flint::modules::TouchSample sample{};
     const auto error = controller.read(sample);
@@ -85,7 +90,8 @@ void touchWorkerMaintain(uint64_t at) {
         portEXIT_CRITICAL(&lock);
     } else
         sampling = sample.down || !valid;
-    nextRead = sampling ? at + 16 : UINT64_MAX;
+    // Retain the earliest read time across idle IRQs without polling an idle controller.
+    nextRead = at + 16;
 }
 bool touchBegin() {
     return touchReady();
@@ -95,6 +101,12 @@ bool touchReady() {
     const bool value = ready;
     portEXIT_CRITICAL(&lock);
     return value;
+}
+TouchQueueStats touchQueueStats() {
+    portENTER_CRITICAL(&lock);
+    const TouchQueueStats stats{records.coalesced(), records.overflows()};
+    portEXIT_CRITICAL(&lock);
+    return stats;
 }
 void touchMaintain() {
     const auto at = uint64_t(esp_timer_get_time() / 1000);
@@ -112,7 +124,9 @@ void touchMaintain() {
     for (size_t i = 0; i < size; ++i) {
         const auto &record = batch[i];
         if (record.generation != current) {
-            state.sample(false, false, 0, 0, current, at, post, nullptr);
+            // Old records precede current input in the FIFO. After flush(), a valid idle
+            // (including the startup probe) only clears suppression, never posts an up.
+            state.sample(record.valid && !record.down, false, 0, 0, current, at, post, nullptr);
             continue;
         }
         state.sample(
@@ -121,5 +135,7 @@ void touchMaintain() {
 }
 void touchInterrupt() {} // IRQ is owned by the hardware worker.
 uint64_t touchNextWake() {
-    return state.pending() ? 0 : UINT64_MAX;
+    // Core is the only writer. If tick switched runtimes after the last drain,
+    // run touchMaintain once to publish the new generation before sleeping.
+    return state.pending() || generation != coreRuntimeGeneration() ? 0 : UINT64_MAX;
 }

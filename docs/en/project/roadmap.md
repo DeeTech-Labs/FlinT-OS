@@ -2,7 +2,7 @@
 
 # FlinT Platform roadmap
 
-The November 2026 architecture replaces native face registration and fixed-slot packages with a shared package platform. The target is ESP32-S3 Super Mini; C3 support is removed. All public contract versions remain 1 during development.
+The November 2026 architecture replaces native face registration and fixed-slot packages with a shared package platform. The target is FlinT Spark on ESP32-S3. C3 support was removed. All public contract versions remain 1 during development.
 
 ## Architecture and clean Core
 
@@ -18,7 +18,7 @@ Preserve the QML design system while moving application behavior to the new devi
 
 ## Executable applications
 
-Lua is the only application language. Its bounded runtime is enabled for the validated Spark profile; repeat resource, latency and failure-recovery measurements for other boards or new native APIs. Bounded cooperative services are implemented; physical acceptance/final model counts remain open.
+Lua is the only application language. Its bounded runtime is enabled for the Spark profile. Repeat resource, latency and failure-recovery measurements for other boards or new native APIs. Bounded cooperative services are implemented; physical acceptance/final model counts remain open.
 
 ## Hardware validation
 

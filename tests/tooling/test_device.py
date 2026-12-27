@@ -12,6 +12,28 @@ spec = importlib.util.spec_from_file_location(
 selector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selector)
 
+# A minimal display board keeps negative tests independent of the shipped wiring.
+DISPLAY_ONLY = """
+name = "Display fixture"
+
+[modules.st7789]
+rotation = 3
+frequency = 80000000
+pins = { mosi = 11, sclk = 12, cs = 10, dc = 4, reset = 5 }
+
+[modules.st7789.panel]
+width = 240
+height = 280
+gram_width = 240
+gram_height = 320
+offset_x = 0
+offset_y = 20
+madctl = 0xb8
+invert = true
+three_wire = true
+init = [{ command = 0xb7, data = [0x35], delay_ms = 0 }]
+"""
+
 
 class DeviceTests(unittest.TestCase):
     def test_idf_environment_uses_script_instead_of_windows_wrapper(self):
@@ -25,21 +47,23 @@ class DeviceTests(unittest.TestCase):
                 self.assertEqual(selector.discover_idf(), (root.resolve(), script.resolve()))
 
     def test_s3_only(self):
-        self.assertIn("flint_spark", selector.PROFILES)
+        self.assertEqual(selector.DEFAULT_PROFILE, "flint_spark")
+        self.assertEqual(set(selector.PROFILES), {"flint_spark"})
         self.assertTrue(all(p["idf_target"] == "esp32s3" for p in selector.PROFILES.values()))
-        for name in ("flint_spark_s3_supermini", "flint_spark_c3_dev", "../s3", "esp32c3"):
+        for name in ("flint_spark_old", "flint_spark_c3_dev", "../s3", "esp32c3"):
             with self.assertRaises(SystemExit):
                 selector.resolve_device_id(name)
 
     def test_generated_profile_is_isolated_and_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
-            id, profile = selector.cmd_generate("", quiet=True, build_dir=build)
+            device, profile = selector.cmd_generate("", quiet=True, build_dir=build)
+            self.assertEqual(device, "flint_spark")
             self.assertEqual(profile["idf_target"], "esp32s3")
             output = build / "generated" / "board"
             text = (output / "device_config.h").read_text()
-            for signal, pin in [("SCLK", 12), ("MOSI", 11), ("CS", 10), ("DC", 4), ("RST", 5)]:
-                self.assertIn(f"FLINT_TFT_{signal} = {pin}", text)
+            for signal, pin in [("SCLK", 6), ("MOSI", 7), ("CS", 5), ("DC", 4), ("RST", 8)]:
+                self.assertIn(f"FLINT_TFT_{signal} = {pin};", text)
             before = {p.name: p.stat().st_mtime_ns for p in output.iterdir()}
             selector.cmd_generate("", quiet=True, build_dir=build)
             self.assertEqual(before, {p.name: p.stat().st_mtime_ns for p in output.iterdir()})
@@ -54,22 +78,82 @@ class DeviceTests(unittest.TestCase):
             (a / header).write_text("local test")
             self.assertNotEqual((a / header).read_bytes(), (b / header).read_bytes())
 
-    def test_spark_build_excludes_touch_driver_and_i2c(self):
-        settings = selector.CONFIG_DIR / "flint_spark"
-        _, config, sources, requires = selector.load_device(settings)
-        self.assertIn("display", config)
-        self.assertNotIn("touch", config)
-        self.assertIn("modules/st7789/st7789.cpp", sources)
-        self.assertIn("input/disabled.cpp", sources)
-        self.assertFalse(any("cst816" in source for source in sources))
-        self.assertNotIn("esp_driver_i2c", requires)
+    def test_display_only_board_excludes_optional_drivers_even_with_background(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory)
+            profile = DISPLAY_ONLY + "\n[background]\nmax_services = 2\ntotal_memory_bytes = 131072\n"
+            (settings / "device.toml").write_text(profile, encoding="utf-8")
+            _, config, sources, requires = selector.load_device(settings)
+        self.assertEqual(config["background"]["max_services"], 2)
+        self.assertEqual(set(config) - {"width", "height", "background"}, {"display"})
+        self.assertCountEqual(sources, ["modules/st7789/st7789.cpp", "modules/st7789/display.cpp",
+                                        "input/disabled.cpp"])
+        self.assertEqual(set(requires), {"esp_driver_spi", "esp_driver_gpio"})
+
+    def test_spark_pins_and_shared_bus(self):
+        _, config, sources, requires = selector.load_device(selector.CONFIG_DIR / "flint_spark")
+        self.assertEqual(config["display"]["pins"],
+                         {"mosi": 7, "sclk": 6, "cs": 5, "dc": 4, "reset": 8})
+        self.assertEqual(config["backlight"]["pins"], {"output": 15})
+        bus = {"sda": 11, "scl": 10}
+        self.assertEqual(config["i2c"], bus)
+        self.assertEqual(config["touch"]["pins"], {**bus, "reset": 13, "interrupt": 14})
+        self.assertEqual(config["touch"]["address"], 0x15)
+        for role, address, interrupt in (("imu", 0x6b, 38), ("rtc", 0x51, 39)):
+            self.assertEqual(config[role]["pins"], {**bus, "interrupt": interrupt})
+            self.assertEqual(config[role]["address"], address)
+        self.assertEqual(config["battery"]["pins"], {"adc": 1})
+        self.assertEqual(config["battery"]["divider"], [3, 1])
+        self.assertEqual(config["buzzer"]["pins"], {"output": 42})
+        self.assertEqual(config["power_button"]["pins"], {"hold": 41, "button": 40, "boot": 0})
+        self.assertEqual(sources.count("hardware/i2c.cpp"), 1)
+        self.assertEqual(sources.count("hardware/pwm.cpp"), 1)
+        self.assertCountEqual(requires, ["esp_driver_spi", "esp_driver_gpio", "esp_driver_i2c",
+                                         "esp_driver_ledc", "esp_adc"])
+
+    def test_spark_generated_display_touch_and_drivers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory)
+            selector.cmd_generate("flint_spark", quiet=True, build_dir=build)
+            board = build / "generated" / "board"
+            config = (board / "device_config.h").read_text()
+            for role in ("DISPLAY", "BACKLIGHT", "TOUCH", "IMU", "RTC", "I2C", "BACKGROUND",
+                         "BATTERY", "BUZZER", "POWER_BUTTON"):
+                self.assertIn(f"#define FLINT_HAS_{role} 1", config)
+            for role in ("BME280", "BMP280", "LIGHT"):
+                self.assertIn(f"#define FLINT_HAS_{role} 0", config)
+            for signal, pin in (("BACKLIGHT_OUTPUT", 15), ("BATTERY_ADC", 1), ("BUZZER_OUTPUT", 42),
+                                ("POWER_BUTTON_HOLD", 41), ("POWER_BUTTON_BUTTON", 40),
+                                ("POWER_BUTTON_BOOT", 0)):
+                self.assertIn(f"FLINT_{signal} = {pin};", config)
+            self.assertIn("FLINT_BATTERY_DIVIDER_NUMERATOR = 3;", config)
+            self.assertIn("FLINT_BATTERY_DIVIDER_DENOMINATOR = 1;", config)
+            display = (board / "device_display.h").read_text()
+            self.assertIn('#include "modules/st7789/config.h"', display)
+            self.assertIn("St7789ColumnOffset = 20;", display)
+            self.assertIn("St7789RowOffset = 0;", display)
+            self.assertIn(f"St7789Madctl = {0x70};", display)
+            touch = (board / "device_touch.h").read_text()
+            self.assertIn('#include "modules/cst816/cst816.h"', touch)
+            self.assertIn('#include "input/touch_state.h"', touch)
+            self.assertIn("FLINT_TOUCH_TRANSFORM{280, 240, true, false, true}", touch)
+            cmake = (board / "device.cmake").read_text()
+            for item in ("modules/st7789/st7789.cpp", "modules/st7789/display.cpp",
+                         "modules/cst816/cst816.cpp", "modules/cst816/touch.cpp", "input/touch_state.cpp",
+                         "modules/qmi8658/qmi8658.cpp", "modules/pcf85063/pcf85063.cpp",
+                         "modules/pwm_backlight/pwm_backlight.cpp", "hardware/i2c.cpp", "hardware/pwm.cpp",
+                         "modules/battery_adc/battery_adc.cpp", "modules/pwm_buzzer/pwm_buzzer.cpp",
+                         "modules/power_button/power_button.cpp", "esp_adc", "esp_driver_spi",
+                         "esp_driver_gpio", "esp_driver_i2c", "esp_driver_ledc"):
+                self.assertEqual(cmake.count(f'"{item}"'), 1, item)
+            for item in ("disabled.cpp", "bmp280", "bme280", "veml7700"):
+                self.assertNotIn(item, cmake)
 
     def test_module_switch_removes_stale_headers_and_dependencies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             settings = root / "config" / "flint_spark"
             settings.mkdir(parents=True)
-            original = (selector.CONFIG_DIR / "flint_spark/device.toml").read_text(encoding="utf-8")
             touch = """
 [modules.cst816]
 raw_size = [240, 280]
@@ -78,7 +162,7 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
 """
             build = root / "build"
             with patch.object(selector, "CONFIG_DIR", root / "config"):
-                (settings / "device.toml").write_text(original + touch, encoding="utf-8")
+                (settings / "device.toml").write_text(DISPLAY_ONLY + touch, encoding="utf-8")
                 selector.cmd_generate("", quiet=True, build_dir=build)
                 output = build / "generated" / "board"
                 cmake = (output / "device.cmake").read_text()
@@ -98,11 +182,28 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
                 self.assertFalse((output / "device_touch.h").exists())
                 self.assertFalse((output / "device_display.h").exists())
 
+    def test_landscape_rotation_maps_asymmetric_panel_offsets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory)
+            for rotation, madctl, column in ((1, 0x70, 8), (3, 0xb8, 32)):
+                with self.subTest(rotation=rotation):
+                    profile = (DISPLAY_ONLY.replace("offset_y = 20", "offset_y = 8")
+                               .replace("rotation = 3", f"rotation = {rotation}")
+                               .replace("0xb8", hex(madctl)))
+                    (settings / "device.toml").write_text(profile, encoding="utf-8")
+                    _, config, _, _ = selector.load_device(settings)
+                    headers = selector.generated_headers(selector.PROFILES["flint_spark"], config)
+                    self.assertIn(f"St7789ColumnOffset = {column};", headers["device_display.h"])
+                    self.assertIn("St7789RowOffset = 0;", headers["device_display.h"])
+
     def test_invalid_device_configuration_preserves_previous_output(self):
-        original = (selector.CONFIG_DIR / "flint_spark/device.toml").read_text(encoding="utf-8")
+        original = DISPLAY_ONLY
         variants = [
             (original.replace("rotation = 3", "rotaton = 3"), "rotaton"),
-            (original.replace("rotation = 3", "rotation = 1"), "rotation"),
+            (original.replace("rotation = 3", "rotation = 1"), "incompatible with rotation 1"),
+            (original.replace("rotation = 3", "rotation = 0"), "rotation"),
+            (original.replace("0xb8", "0x70"), "incompatible with rotation 3"),
+            (original.replace("offset_y = 20", "offset_y = 41"), "outside GRAM"),
             (original.replace("cs = 10", "cs = 11"), "already assigned"),
             (original.replace("cs = 10", "cs = 22"), "unavailable"),
             (original.replace("cs = 10", "cs = true"), "integer"),
@@ -131,15 +232,19 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
                             selector.cmd_generate("", quiet=True, build_dir=build)
                         self.assertEqual(before, {p.name: p.read_bytes() for p in output.iterdir()})
 
-    def test_discovery_ignores_future_config_and_uses_model_identity(self):
+    def test_discovery_ignores_drafts_and_uses_model_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory)
             model = config / "example"
             model.mkdir()
             (model / "device.toml").write_text('name = "Example"\n', encoding="utf-8")
-            (model / "device.future.toml").write_text('name = "Future"\n', encoding="utf-8")
+            (model / "device.draft.toml").write_text('name = "Draft"\n', encoding="utf-8")
+            draft = config / "draft"
+            draft.mkdir()
+            (draft / "device.draft.toml").write_text('name = "Draft"\n', encoding="utf-8")
             profiles = selector.discover_profiles(config)
             self.assertEqual(list(profiles), ["example"])
+            self.assertEqual(profiles["example"]["name"], "Example")
             self.assertEqual(profiles["example"]["model"], "example")
             self.assertNotIn("revision", profiles["example"])
             invalid = config / "Invalid"
@@ -151,37 +256,59 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
     def test_inline_panel_rejects_oversized_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             settings = Path(directory)
-            text = (selector.CONFIG_DIR / "flint_spark/device.toml").read_text(encoding="utf-8")
-            text = text.replace("data = [0x35]", "data = [" + ",".join(["0"] * 15) + "]")
+            text = DISPLAY_ONLY.replace("data = [0x35]", "data = [" + ",".join(["0"] * 15) + "]")
             (settings / "device.toml").write_text(text, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "14 bytes"):
                 selector.load_device(settings)
 
-    def test_future_modules_share_bus_and_disabled_modules_are_excluded(self):
-        future = (selector.CONFIG_DIR / "flint_spark/device.future.toml").read_text(encoding="utf-8")
+    def test_shared_bus_and_output_pin_conflicts_are_rejected(self):
+        profile = """
+name = "Shared bus fixture"
+[modules.cst816]
+pins = { sda = 11, scl = 10, reset = 13, interrupt = 14 }
+raw_size = [240, 280]
+swap_xy = true
+address = 0x15
+[modules.qmi8658]
+pins = { sda = 11, scl = 10 }
+address = 0x6b
+[modules.pcf85063]
+pins = { sda = 11, scl = 10 }
+address = 0x51
+[modules.pwm_backlight]
+pins = { output = 15 }
+[modules.pwm_buzzer]
+pins = { output = 42 }
+[modules.power_button]
+pins = { hold = 41, button = 40, boot = 0 }
+"""
         with tempfile.TemporaryDirectory() as directory:
-            settings = Path(directory)
-            (settings / "device.toml").write_text(future, encoding="utf-8")
-            _, config, sources, requirements = selector.load_device(settings)
-            self.assertTrue(all(role in config for role in ("display", "touch", "imu", "rtc", "battery", "buzzer", "backlight", "power_button")))
-            self.assertEqual(config["i2c"], {"sda": 11, "scl": 10})
-            self.assertEqual(sources.count("hardware/i2c.cpp"), 1)
-            self.assertEqual(sources.count("hardware/pwm.cpp"), 1)
-            self.assertTrue(all(dep in requirements for dep in ("esp_adc", "esp_driver_i2c", "esp_driver_ledc")))
+            target = Path(directory) / "device.toml"
+            target.write_text(profile, encoding="utf-8")
+            selector.load_device(target.parent)
             for old, new, message in (("address = 0x51", "address = 0x15", "duplicate I2C address"),
-                                      ("sda = 11, scl = 10, interrupt = 38", "sda = 12, scl = 10, interrupt = 38", "one shared bus"),
-                                      ("output = 42", "output = 15", "already assigned")):
-                (settings / "device.toml").write_text(future.replace(old, new), encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, message):
-                    selector.load_device(settings)
-        _, config, sources, requirements = selector.load_device(selector.CONFIG_DIR / "flint_spark")
-        self.assertFalse(any(role in config for role in ("imu", "rtc", "battery", "buzzer", "backlight", "power_button", "i2c")))
-        self.assertFalse(any(dep in requirements for dep in ("esp_adc", "esp_driver_i2c", "esp_driver_ledc")))
-        self.assertEqual(set(selector.PROFILES), {"flint_spark"})
+                                      ("address = 0x51", "address = 0x6b", "duplicate I2C address"),
+                                      ("sda = 11", "sda = 12", "one shared bus"),
+                                      ("output = 42", "output = 15", "already assigned"),
+                                      ("hold = 41", "hold = 42", "already assigned")):
+                with self.subTest(replacement=new):
+                    target.write_text(profile.replace(old, new, 1), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        selector.load_device(target.parent)
 
     def test_optional_external_sensors_share_bus_and_reject_address_conflicts(self):
-        future = (selector.CONFIG_DIR / "flint_spark/device.future.toml").read_text(encoding="utf-8")
-        enabled = "\n".join(line[2:] if line.startswith(("# [modules.", "# pins =", "# address =")) else line for line in future.splitlines())
+        spark = (selector.CONFIG_DIR / "flint_spark/device.toml").read_text(encoding="utf-8")
+        enabled = spark + """
+[modules.bme280]
+pins = { sda = 11, scl = 10 }
+address = 0x76
+[modules.bmp280]
+pins = { sda = 11, scl = 10 }
+address = 0x77
+[modules.veml7700]
+pins = { sda = 11, scl = 10 }
+address = 0x10
+"""
         with tempfile.TemporaryDirectory() as directory:
             settings = Path(directory)
             (settings / "device.toml").write_text(enabled, encoding="utf-8")
@@ -198,8 +325,8 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
             with self.assertRaisesRegex(ValueError, "unsupported sensor address"):
                 selector.load_device(settings)
 
-    def test_background_model_policy_is_typed_and_does_not_enable_hardware(self):
-        _, config, sources, requires = selector.load_device(selector.CONFIG_DIR / "flint_spark")
+    def test_spark_background_model_policy(self):
+        _, config, sources, _ = selector.load_device(selector.CONFIG_DIR / "flint_spark")
         policy = config["background"]
         self.assertEqual((policy["max_services"], policy["total_memory_bytes"],
                           policy["foreground_reserve_bytes"]), (2, 131072, 49152))
@@ -208,14 +335,15 @@ pins = { sda = 1, scl = 2, reset = 6, interrupt = 7 }
         self.assertEqual((policy["quantum_instructions"], policy["quantum_native_calls"],
                           policy["wall_us_per_window"], policy["callback_wall_us"]),
                          (4096, 16, 4000, 2000))
-        self.assertEqual(policy["low_voltage_mv"], 3400)
-        self.assertEqual(set(config) - {"width", "height", "background"}, {"display"})
+        self.assertEqual((policy["native_wall_us"], policy["min_timer_ms"],
+                          policy["min_sensor_interval_ms"], policy["min_flush_ms"],
+                          policy["low_voltage_mv"]), (1000, 100, 100, 60000, 3400))
         headers = selector.generated_headers(selector.PROFILES["flint_spark"], config)
         self.assertIn("#define FLINT_HAS_BACKGROUND 1", headers["device_config.h"])
         self.assertIn(".maxServices = 2", headers["device_background.h"])
         self.assertIn(".minFlushMs = 60000", headers["device_background.h"])
+        self.assertIn("BackgroundLowVoltageMv = 3400", headers["device_background.h"])
         self.assertFalse(any("service" in source for source in sources))
-        self.assertNotIn("esp_driver_i2c", requires)
 
     def test_background_defaults_disable_runtime_without_module_tasks(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,36 +1,78 @@
-# Единственный конфиг модели. Неуказанные модули отключены.
-name = "FlinT Spark / S3 Super Mini development"
+# Waveshare ESP32-S3-Touch-LCD-1.69 (V2.1 / V2.2).
+# https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69/FAQ
+name = "FlinT Spark"
 
 [modules.st7789]
-rotation = 3
-frequency = 80000000
-pins = { mosi = 11, sclk = 12, cs = 10, dc = 4, reset = 5 }
+rotation = 1
+frequency = 40000000
+pins = { mosi = 7, sclk = 6, cs = 5, dc = 4, reset = 8 }
 
 [modules.st7789.panel]
-# Параметры конкретной панели Spark. Совпадение размера не означает совместимость.
 width = 240
 height = 280
 gram_width = 240
 gram_height = 320
 offset_x = 0
 offset_y = 20
-madctl = 0xb8
+madctl = 0x70
 invert = true
-three_wire = true
+three_wire = false
+# Минимальная последовательность производителя; orientation/window/RGB565
+# выставляются драйвером, DISPON — только после заполнения GRAM.
 init = [
-    { command = 0xb7, data = [0x35], delay_ms = 0 },
-    { command = 0xbb, data = [0x28], delay_ms = 0 },
-    { command = 0xc0, data = [0x0c], delay_ms = 0 },
-    { command = 0xc2, data = [0x01, 0xff], delay_ms = 0 },
-    { command = 0xc3, data = [0x10], delay_ms = 0 },
-    { command = 0xc4, data = [0x20], delay_ms = 0 },
-    { command = 0xd0, data = [0xa4, 0xa1], delay_ms = 0 },
-    { command = 0xb0, data = [0x00, 0xc0], delay_ms = 0 },
-    { command = 0xe0, data = [0xd0, 0x00, 0x02, 0x07, 0x0a, 0x28, 0x32, 0x44, 0x42, 0x06, 0x0e, 0x12, 0x14, 0x17], delay_ms = 0 },
-    { command = 0xe1, data = [0xd0, 0x00, 0x02, 0x07, 0x0a, 0x28, 0x31, 0x54, 0x47, 0x0e, 0x1c, 0x17, 0x1b, 0x1e], delay_ms = 0 },
-    { command = 0x11, data = [], delay_ms = 130 },
-    { command = 0x38, data = [], delay_ms = 0 },
+    { command = 0x01, data = [], delay_ms = 150 },
+    { command = 0x11, data = [], delay_ms = 255 },
+    { command = 0x13, data = [], delay_ms = 10 },
 ]
+
+[modules.cst816]
+pins = { sda = 11, scl = 10, reset = 13, interrupt = 14 }
+raw_size = [240, 280]
+# Landscape, MADCTL 0x70: x = raw_y, y = 239 - raw_x.
+swap_xy = true
+mirror_x = false
+mirror_y = true
+address = 0x15
+frequency = 400000
+
+[modules.qmi8658]
+pins = { sda = 11, scl = 10, interrupt = 38 }
+address = 0x6b
+
+[modules.pcf85063]
+pins = { sda = 11, scl = 10, interrupt = 39 }
+address = 0x51
+
+[modules.battery_adc]
+pins = { adc = 1 }
+# R3=200k, R7=100k: VBAT = VADC * 3. Это напряжение, не процент заряда.
+divider = [3, 1]
+
+[modules.pwm_backlight]
+pins = { output = 15 }
+
+[modules.pwm_buzzer]
+pins = { output = 42 }
+
+[modules.power_button]
+pins = { hold = 41, button = 40, boot = 0 }
+# RST подключён к CHIP_PU и не является программным GPIO-входом.
+# ETA6098 и ME6217 — автономные цепи питания: I2C-драйвера/телеметрии заряда нет.
+
+# Необязательные внешние датчики. Включать только после подключения.
+# Примеры на общей шине GPIO11/10; 3V3/GND и pull-ups проверяются по breakout.
+# [modules.bme280]
+# pins = { sda = 11, scl = 10 }
+# address = 0x76
+#
+# BMP280 не измеряет влажность. Если подключены оба датчика, адреса должны отличаться.
+# [modules.bmp280]
+# pins = { sda = 11, scl = 10 }
+# address = 0x77
+#
+# [modules.veml7700]
+# pins = { sda = 11, scl = 10 }
+# address = 0x10
 
 # Provisional cooperative service limits; admission checks live heap and foreground headroom.
 [background]

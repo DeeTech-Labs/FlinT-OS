@@ -8,3 +8,6 @@ file(READ "${FLINT_PLATFORM_DIR}/include/flint/contracts.h" _flint_contract_line
 if(NOT _flint_contract_line MATCHES "ContractRevision[ \t]*=[ \t]*0x20261115[ \t]*;")
     message(FATAL_ERROR "FlinT OS requires IgniteSDK ContractRevision 0x20261115. Initialize the checked-in platform submodule. An explicit -DFLINT_PLATFORM_DIR=../Flint-IgniteSDK override must use a matching checkout.")
 endif()
+if(NOT _flint_contract_line MATCHES "DeviceProfile[ \t]*=[ \t]*\"flint_spark\"[ \t]*;")
+    message(FATAL_ERROR "FlinT OS requires the flint_spark SDK device profile. Update the platform submodule or your FLINT_PLATFORM_DIR checkout.")
+endif()

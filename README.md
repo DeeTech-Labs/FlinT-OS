@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml"><img src="https://github.com/DeeTech-Labs/FlinT-OS/actions/workflows/host-tests.yml/badge.svg?branch=main" alt="Статус CI: Platform and S3" height="30"></a>
-  <a href="docs/ru/hardware/spark-s3-supermini.md"><img src="resources/docs/badges/spark.svg" alt="Профиль Spark на ESP32-S3" height="30"></a>
+  <a href="docs/ru/hardware/spark.md"><img src="resources/docs/badges/spark.svg" alt="Профиль Spark на ESP32-S3" height="30"></a>
   <a href="docs/ru/README.md"><img src="resources/docs/badges/docs.svg" alt="Документация FlinT OS" height="30"></a>
   <a href="LICENSE"><img src="resources/docs/badges/license.svg" alt="Лицензия PolyForm Noncommercial 1.0.0" height="30"></a>
 </p>
@@ -30,14 +30,14 @@
 ```sh
 git submodule update --init --recursive
 python -m pip install Pillow
-python tools/select_device.py --device flint_spark --build
+python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build
 ```
 
 Это **только сборка**: плата не нужна. Сборка создаёт `flint_os.bin` и `factory.bin`. Используется закреплённый [IgniteSDK](platform/README.md) из `platform/`. В [инструкции сборки](docs/ru/getting-started/building.md) — настройка ESP-IDF, изолированный каталог сборки и команды `idf.py`.
 
 ## Прошивка
 
-Перед записью проверьте [ревизию платы и подключение дисплея](docs/ru/hardware/spark-s3-supermini.md), а на уже работающем устройстве сохраните важные данные. Первая прошивка записывает приложение, карту разделов и заводской образ; обновление только приложения по OTA не заменяет этот шаг. [Команды прошивки](docs/ru/getting-started/building.md) · [Подключение к Flare и восстановление](docs/ru/getting-started/device-use.md).
+Перед записью проверьте [ревизию платы и распиновку](docs/ru/hardware/spark.md). Сохраните важные данные и при смене разметки перенесите их до прошивки. Первая прошивка записывает приложение, карту разделов и заводской образ. Обновление только приложения по OTA не заменяет этот шаг. [Команды прошивки](docs/ru/getting-started/building.md) · [Подключение к Flare и восстановление](docs/ru/getting-started/device-use.md).
 
 ## Приложения и управление
 
@@ -45,7 +45,7 @@ python tools/select_device.py --device flint_spark --build
 
 ## Аппаратная конфигурация Spark
 
-Профиль `flint_spark`: **ESP32-S3 Super Mini** и **ST7789 240×280** (интерфейс 280×240). На проверенной плате — 4 МиБ Flash и 2 МиБ Quad PSRAM. В активном профиле не настроены сенсорный ввод, кнопки и батарея; конфигурация Waveshare пока неактивна. [Распиновка](docs/ru/hardware/spark-s3-supermini.md) · [Карта Flash и миграция](docs/ru/development/configuration.md).
+Профиль `flint_spark` рассчитан на **ESP32-S3** с дисплеем ST7789V2 240×280 и интерфейсом 280×240. Включены сенсорный ввод, подсветка, IMU, RTC, измерение напряжения аккумулятора, зуммер и управление питанием и кнопками. Память — 16 МиБ Flash QIO и 8 МиБ Octal PSRAM на 80 МГц. Для подключения обновите Flare до сборки с поддержкой `flint_spark`. [Распиновка](docs/ru/hardware/spark.md) · [Карта Flash и миграция](docs/ru/development/configuration.md).
 
 ## Структура и проверка
 

@@ -2,7 +2,7 @@
 
 # Change validation
 
-Normal builds use pinned platform/80718d7 with contract0x20261115/FLM3; sibling overrides are explicit. [Integration status](sdk-integration.md).
+Use the SDK pinned in `platform/` with contract `0x20261115` and profile `flint_spark`. [Integration status](sdk-integration.md).
 
 
 Run from the repository root in a configured C++/Python environment. OS host tests and the pinned SDK use separate build directories.

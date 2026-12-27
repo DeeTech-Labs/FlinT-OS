@@ -2,10 +2,10 @@
 
 # SDK and touch/UI integration
 
-OS uses SDK `ContractRevision=0x20261115`, pinned to commit `80718d7` in `platform/`. Normal builds use the submodule; FLINT_PLATFORM_DIR is available for deliberate SDK development. See [sensor service](../hardware/sensor-service.md).
+The OS uses the SDK pinned in `platform/` with `ContractRevision=0x20261115` and `DeviceProfile="flint_spark"`. Connecting requires a Flare build with the same profile ID. `FLINT_PLATFORM_DIR` is available for deliberate SDK development. See [sensor service](../hardware/sensor-service.md).
 
 ```sh
-idf.py -B build/sdk-integration -DSDKCONFIG=config/sdkconfig -DIDF_TARGET=esp32s3 build
+idf.py -B build/sdk-integration -DSDKCONFIG=build/sdk-integration/sdkconfig -DIDF_TARGET=esp32s3 build
 ```
 
 SDK owns generation: `cmake/FlintGenerate.cmake` creates registries and packages under `<build>/generated/sdk/`. OS searches generated headers before source headers and builds `factory.bin` from the same SDK's system packages. Firmware skips examples and does not rewrite SDK sources. See the [SDK guide](../../../platform/docs/en/SDK.md#generation-without-source-tree-writes).

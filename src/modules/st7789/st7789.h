@@ -25,7 +25,8 @@ namespace flint::modules {
 // reuse their DMA-capable, wire-order RGB565 buffer immediately after writePixels.
 class St7789 {
 public:
-    static constexpr size_t TransferRows = 2;
+    // Six rows fit in one SPI DMA descriptor and divide the full panel height.
+    static constexpr size_t TransferRows = 6;
     static constexpr size_t MaxTransferPixels = FLINT_FB_MAX_W * TransferRows;
     St7789() = default;
     ~St7789();

@@ -11,13 +11,14 @@ script для своей ОС, затем активируйте `export.ps1` (P
 Это инструкция для текущего исходного дерева; сборка других IDF/ОС требует проверки.
 
 Команды выполняются из корня OS. Сначала проверьте `git status` и `git submodule status`.
-Штатный SDK pin — `80718d7`, contract `0x20261115`/FLM3. Инициализация:
+Подмодуль `platform/` закрепляет версию SDK с контрактом `0x20261115`/FLM3.
+Если остался прежний `sdkconfig`, используйте новый каталог сборки и отдельный файл настроек. Один `--build-dir` не изолирует конфигурацию памяти.
 
 ```sh
 git submodule update --init --recursive
 python -m pip install Pillow
 python tools/select_device.py --list
-python tools/select_device.py --device flint_spark --build-dir build/docs-firmware --sdkconfig config/local/sdkconfig.docs --build
+python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build
 ```
 
 `--list` ничего не пишет. Build выбирает единственный `device.toml`, генерирует board/SDK
@@ -25,10 +26,10 @@ assets в build tree и вызывает IDF. Локальный sdkconfig от�
 Альтернатива в активированном IDF:
 
 ```sh
-idf.py -B build/docs-firmware -DSDKCONFIG=config/local/sdkconfig.docs -DIDF_TARGET=esp32s3 -DFLINT_DEVICE=flint_spark build size
+idf.py -B build/spark -DSDKCONFIG=build/spark/sdkconfig -DIDF_TARGET=esp32s3 -DFLINT_DEVICE=flint_spark build size
 ```
 
-Успех — `Project build complete`, `build/docs-firmware/flint_os.bin`, `factory.bin` и
+Успех — `Project build complete`, `build/spark/flint_os.bin`, `factory.bin` и
 проверка размера app slot. CMake не должен использовать случайный sibling SDK: при старом
 cache сбросьте override явно `-DFLINT_PLATFORM_DIR=<OS checkout>/platform`. Не применяйте
 `set-target` к рабочему build без необходимости: это смена конфигурации, не шаг каждой сборки.
@@ -41,20 +42,20 @@ cache сбросьте override явно `-DFLINT_PLATFORM_DIR=<OS checkout>/pla
 
 ## Прошивка — отдельное действие
 
-До подключения проверьте электрическую ревизию, Flash/PSRAM и wiring активного конфига.
-Для уже работающего устройства сначала подготовьте сохранение важных данных. Следующая
-команда **пишет firmware/таблицу/factory по выбранному build**, это не host test:
+Сверьте [ревизию и GPIO Spark](../hardware/spark.md) с платой.
+Проверьте 16 МиБ Flash QIO и 8 МиБ Octal PSRAM на 80 МГц. Сохраните важные данные.
+Если разметка отличается, до записи [выполните миграцию](../development/configuration.md).
+Следующая команда **записывает прошивку, таблицу разделов и заводской образ**.
 
 ```sh
-python tools/select_device.py --device flint_spark --build-dir build/docs-firmware --sdkconfig config/local/sdkconfig.docs --build --flash --port COM7
+python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build --flash --port COM7
 ```
 
 Замените COM7 своим портом (`/dev/ttyACM0` на Linux). Не выполняйте команду без своей платы
 и согласованного плана обновления. Flare не имеет firmware updater. Application-only OTA
 не обновляет factory/partitions; firmware и factory.bin должны использовать один SDK contract.
-Активная карта Flash 4 MiB: два app slot по 1 MiB, factory 192 KiB, storage 1728 KiB,
-служебные разделы. PSRAM отдельна от Flash. Интеграция датчиков/служб не меняла partitions;
-при намеренной смене layout требуется отдельная миграция/recovery, а не erase_flash.
+Карта занимает первые 4 МиБ Flash. Она включает два слота приложений по 1 МиБ,
+192 КиБ для `factory`, 1728 КиБ для `storage` и служебные разделы.
 
 ## Эксплуатационные границы
 
@@ -63,8 +64,7 @@ Factory монтируется только для чтения. Пользов�
 Нечитаемый или повреждённый непустой том ведёт в recovery без форматирования.
 Native USB занят бинарным Companion, не serial logging;
 закройте monitor перед Flare. Recovery/BOOT/reset следуют проверенной электрической схеме.
-Текущий Spark display-only: touch/buttons/battery не сконфигурированы. Future Waveshare
-неактивен, включая отличающиеся ревизии GPIO/Flash/PSRAM и необязательные внешние датчики.
+Внешние BMP280, BME280 и VEML7700 отключены.
 
 Основной stack 32 KiB internal, Lua C-call nesting limit40; PSRAM не заменяет task stack.
 Проверка сборки не измеряет heap, stack watermark, ток или touch/USB/BLE latency.

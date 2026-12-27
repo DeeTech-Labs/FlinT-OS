@@ -136,8 +136,8 @@ esp_err_t Cst816::maintainInit(uint64_t at) {
         return fail(error);
     if (id != 0xb4 && id != 0xb5 && id != 0xb6)
         return fail(ESP_ERR_NOT_SUPPORTED);
-    // Periodic contact reports + contact-state changes, rather than gesture-only IRQs.
-    const uint8_t irqMode[] = {0xfa, 0x60};
+    // EnChange wakes the worker on contact transitions. It polls held contacts itself.
+    const uint8_t irqMode[] = {0xfa, 0x20};
     error = i2c_master_transmit(device_, irqMode, sizeof(irqMode), TransferTimeoutMs);
     if (error != ESP_OK)
         return fail(error);
@@ -145,6 +145,7 @@ esp_err_t Cst816::maintainInit(uint64_t at) {
     gpio_config_t irq{};
     irq.pin_bit_mask = 1ULL << interrupt_;
     irq.mode = GPIO_MODE_INPUT;
+    irq.pull_up_en = GPIO_PULLUP_ENABLE;
     irq.intr_type = GPIO_INTR_DISABLE;
     error = gpio_config(&irq);
     if (error != ESP_OK)

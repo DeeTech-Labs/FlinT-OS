@@ -18,7 +18,9 @@ flint::modules::Cst816 controller;
 flint::input::TouchState state;
 using Raw = flint::hardware::RawTouch;
 flint::hardware::TouchRecords records;
-bool ready{}, sampling{}, wakeSent{};
+enum class Acquisition : uint8_t { idle, initializing, pending, reading };
+Acquisition acquisition{};
+bool ready{}, sampling{};
 uint64_t generation{}, nextRead{};
 unsigned invalidSamples{};
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
@@ -28,8 +30,8 @@ flint::Error post(void *, flint::InputEvent event) {
 void IRAM_ATTR wake(void *) {
     // Coalesce edges until the worker starts the next transfer, even across worker passes.
     portENTER_CRITICAL_ISR(&lock);
-    const bool notify = !wakeSent;
-    wakeSent = true;
+    const bool notify = acquisition != Acquisition::pending;
+    acquisition = Acquisition::pending;
     portEXIT_CRITICAL_ISR(&lock);
     if (notify)
         deviceHardwareWakeFromIsr();
@@ -41,7 +43,7 @@ bool touchWorkerBegin() {
         FLINT_TOUCH_CONFIG, wake, nullptr, deviceI2cBus(), uint64_t(esp_timer_get_time() / 1000));
     portENTER_CRITICAL(&lock);
     ready = false;
-    wakeSent = false;
+    acquisition = error == ESP_OK ? Acquisition::initializing : Acquisition::idle;
     portEXIT_CRITICAL(&lock);
     sampling = false;
     nextRead = 0;
@@ -57,9 +59,11 @@ uint64_t touchWorkerNextWake() {
 void touchWorkerMaintain(uint64_t at) {
     if (controller.nextInitWake() != UINT64_MAX) {
         if (at >= controller.nextInitWake()) {
-            controller.maintainInit(at);
+            const auto error = controller.maintainInit(at);
             portENTER_CRITICAL(&lock);
             ready = controller.ready();
+            if (error != ESP_OK)
+                acquisition = Acquisition::idle;
             portEXIT_CRITICAL(&lock);
         }
         if (!controller.ready())
@@ -71,7 +75,7 @@ void touchWorkerMaintain(uint64_t at) {
     portENTER_CRITICAL(&lock);
     const auto acquisitionGeneration = generation;
     // An edge during the read may start a new contact just as this one ends.
-    wakeSent = false;
+    acquisition = Acquisition::reading;
     portEXIT_CRITICAL(&lock);
     flint::modules::TouchSample sample{};
     const auto error = controller.read(sample);
@@ -79,6 +83,8 @@ void touchWorkerMaintain(uint64_t at) {
     const bool valid = error == ESP_OK && (!sample.down || FLINT_TOUCH_TRANSFORM.map(x, y));
     portENTER_CRITICAL(&lock);
     records.push({at, acquisitionGeneration, x, y, valid, sample.down});
+    if (acquisition == Acquisition::reading)
+        acquisition = Acquisition::idle; // Preserve an IRQ received during the transfer.
     portEXIT_CRITICAL(&lock);
     coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
     invalidSamples = valid ? 0 : invalidSamples + 1;
@@ -101,6 +107,14 @@ bool touchReady() {
     const bool value = ready;
     portEXIT_CRITICAL(&lock);
     return value;
+}
+bool touchBusy() {
+    if (state.busy())
+        return true;
+    portENTER_CRITICAL(&lock);
+    const bool busy = acquisition != Acquisition::idle || !records.empty();
+    portEXIT_CRITICAL(&lock);
+    return busy;
 }
 TouchQueueStats touchQueueStats() {
     portENTER_CRITICAL(&lock);

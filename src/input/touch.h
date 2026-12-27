@@ -9,6 +9,8 @@ void touchInterrupt();
 uint64_t touchNextWake();
 
 // Only present when the selected board configures a touch controller.
+// Core-only snapshot for deferring optional work while input is active.
+bool touchBusy();
 // Core publishes the runtime selected by tick before painting the first frame.
 void touchPublishGeneration();
 struct TouchQueueStats {

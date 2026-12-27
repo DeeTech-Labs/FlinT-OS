@@ -286,6 +286,16 @@ void appLoop() {
     const auto at = core->platform().monotonic();
     const auto deadline = std::min({core->nextWake(), bleLinkNextWake(), usbLinkNextWake(),
         touchNextWake(), deviceHardwareNextWake()});
+#if FLINT_HAS_TOUCH
+    // Spend at most one idle slice on a factory icon. Peek without consuming wake bits,
+    // then yield and recompute every deadline before another read or sleep.
+    constexpr uint64_t iconIdleMs = 32;
+    if (bootSnapshotReady && maxFrameUs && deadline > at && deadline - at >= iconIdleMs &&
+        !ulTaskNotifyValueClear(nullptr, 0) && !touchBusy() && core->prewarmLauncherIcon()) {
+        vTaskDelay(1);
+        return;
+    }
+#endif
     TickType_t waitTicks = portMAX_DELAY;
     if (deadline != UINT64_MAX) {
         const auto delay = deadline <= at ? 0 : deadline - at;

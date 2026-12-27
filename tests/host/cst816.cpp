@@ -24,6 +24,7 @@ uint8_t chip = 0xb5;
 std::array<uint8_t, 5> contact{};
 unsigned reports{}, notifications{};
 bool irqPending{}, irqDuringRead{}, drainDuringRead{};
+bool queueFull{};
 uint64_t generation{};
 uint64_t launcherPrevious{}, launcherAt{};
 std::vector<flint::InputEvent> events;
@@ -79,6 +80,8 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t, const uint8_t *da
         *out = chip;
     } else {
         CHECK(data[0] == 2 && count == 5);
+        if (touchReady())
+            CHECK(touchBusy()); // Core checks for idle work during the worker's I2C transfer.
         std::memcpy(out, contact.data(), count);
         ++reports;
         if (irqDuringRead) {
@@ -146,6 +149,8 @@ bool coreContinuesLauncherTouch(uint64_t previous, uint64_t at) {
     return launcherPrevious && previous == launcherPrevious && at >= launcherAt;
 }
 flint::Error corePostInput(flint::InputEvent event) {
+    if (queueFull)
+        return flint::Error::quota_exceeded;
     events.push_back(event);
     return flint::Error::ok;
 }
@@ -164,7 +169,9 @@ static void checkIrqRate(uint64_t at) {
     events.clear();
     const auto before = reports, wakesBefore = notifications;
     contact = {1, 0, 119, 1, 12};
+    CHECK(!touchBusy());
     irq(irqContext);
+    CHECK(touchBusy());
     serviceTouch(at);
     CHECK(reports == before + 1 && touchWorkerNextWake() == at + 16);
 
@@ -184,6 +191,8 @@ static void checkIrqRate(uint64_t at) {
     irqDuringRead = true;
     serviceTouch(at + 32);
     CHECK(irqPending && reports == before + 3);
+    touchMaintain();
+    CHECK(touchBusy()); // Release drained, but an IRQ arrived during its read.
     contact = {1, 0, 120, 0, 65};
     serviceTouch(at + 32);
     CHECK(reports == before + 3 && touchWorkerNextWake() == at + 48);
@@ -192,6 +201,7 @@ static void checkIrqRate(uint64_t at) {
     serviceTouch(at + 64); // A held contact is polled even if the release IRQ is missed.
     CHECK(reports == before + 5 && touchWorkerNextWake() == UINT64_MAX && !irqPending);
     touchMaintain();
+    CHECK(!touchBusy());
     CHECK(events.size() == 5);
     CHECK(events[0].kind == InputKind::touch_down && events[1].kind == InputKind::touch_move);
     CHECK(events[2].kind == InputKind::touch_up && events[3].kind == InputKind::touch_down);
@@ -319,15 +329,24 @@ static void checkLauncherTouch(Reports &report) {
 static void checkFirstGesture() {
     using flint::InputKind;
     contact = {};
+    chip = 0;
+    CHECK(touchWorkerBegin());
+    CHECK(touchBusy());
+    serviceTouch(touchWorkerNextWake());
+    serviceTouch(touchWorkerNextWake());
+    CHECK(!touchReady() && !touchBusy());
+    chip = 0xb5;
     CHECK(touchWorkerBegin());
     serviceTouch(touchWorkerNextWake());
+    CHECK(touchBusy());
     const auto readyAt = touchWorkerNextWake();
     serviceTouch(readyAt); // Initial idle read before Core launches its first runtime.
     CHECK(touchReady() && touchWorkerNextWake() == UINT64_MAX);
+    CHECK(touchBusy()); // Unread report without a held contact or pending IRQ.
     generation = 1;
     CHECK(touchBegin());
     touchMaintain();
-    CHECK(events.empty());
+    CHECK(events.empty() && !touchBusy());
 
     Reports report{readyAt + 500};
     report(down);
@@ -357,6 +376,7 @@ static void checkFirstGesture() {
         report(stale);
         ++generation;
         touchMaintain();
+        CHECK(touchBusy()); // Suppressed until release, even with an empty FIFO.
         report(down);
         report({});
         touchMaintain();
@@ -364,6 +384,7 @@ static void checkFirstGesture() {
     }
     report(down);
     touchMaintain();
+    CHECK(touchBusy());
     CHECK(events.size() == 1 && events.back().kind == InputKind::touch_down);
     CHECK(events.back().generation == generation);
     report({});
@@ -371,6 +392,15 @@ static void checkFirstGesture() {
     touchMaintain();
     CHECK(events.size() == 1);
     checkLauncherTouch(report);
+    report(down);
+    touchMaintain();
+    queueFull = true;
+    report(idle);
+    touchMaintain();
+    CHECK(touchBusy() && touchNextWake() == 0); // Pending cancellation after release.
+    queueFull = false;
+    touchMaintain();
+    CHECK(!touchBusy() && events.back().kind == InputKind::touch_cancel);
     checkIrqRate(report.at + 500);
 }
 

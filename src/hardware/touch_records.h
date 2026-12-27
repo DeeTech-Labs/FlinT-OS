@@ -12,6 +12,9 @@ struct RawTouch {
 // the Core adapter must cancel before it interprets the retained records.
 class TouchRecords {
 public:
+    bool empty() const {
+        return count_ == 0;
+    }
     void push(RawTouch sample) {
         if (count_ && sample.valid) {
             const auto &last = records_[(head_ + count_ - 1) % records_.size()];

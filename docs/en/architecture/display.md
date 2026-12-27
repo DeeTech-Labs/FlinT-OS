@@ -12,6 +12,27 @@ The main framebuffer needs 134,400 bytes. The adapter requests PSRAM first and f
 
 The previous scene and the DMA stripe share static internal memory. The adapter reads the previous scene before starting the transfer. The same storage then holds up to 1,680 RGB565 pixels (3,360 bytes). Startup, recovery and full-width updates send six rows per transfer, or 40 pixel writes for a full frame. Narrower windows pack more whole rows into each transfer. Non-final stripes contain an even number of pixels. The final stripe has no padding.
 
+## Loading icons for the first time
+
+After the first built-in clock frame and BLE initialization, the main task
+can validate the icons for the first two Apps entries in advance. Each
+`appLoop` pass calls `Core::prewarmLauncherIcon()` at most once, with at
+least 32 ms until the next deadline. Pending notifications, a controller
+read or active touch defer this work. After each attempt the task yields
+and checks input and deadlines again.
+
+Validation of one factory package up to 16 KiB is synchronous. Input arriving
+during a check can wait for it to finish. If the user opens Apps sooner, the
+SDK loads any missing icons on draw. Work between frames is outside
+`max_frame_us`. Open files use the existing icon cache slots.
+
+On Spark, an instrumented test injected a drag from (226, 120) to (38, 120)
+42 ms later, after the clock had settled. With two built-in tiles, the first
+moving frame took 65.29 ms on both cold boots using the old path and 42.40–42.41 ms
+on two boots with both icons ready. Each frame sent 43,392 pixels. The idle
+checks took 26.3 ms combined, up to 14.3 ms each. These frame times exclude
+input processing and opening the preview.
+
 ## Updating the scene
 
 1. IgniteSDK computes the dirty region. The adapter draws the first scene in full and skips empty regions.

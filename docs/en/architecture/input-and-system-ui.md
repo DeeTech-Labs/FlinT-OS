@@ -2,11 +2,13 @@
 
 # Base applications and touch navigation
 
-Clock remains declarative and refreshes once per minute. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. Up to four apps fit in two columns. Swipe up for additional rows. An unpaired last tile spans both columns.
+Clock is declarative. It refreshes once a minute by default. With Settings → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. One or two apps use a full row each. Up to four apps fit in two columns. Swipe up for additional rows. An unpaired last tile spans both columns.
 
-Settings shows Bluetooth availability, UTC offset (15-minute steps), language and reduced motion. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](../../../platform/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. `reduce_motion=1` retains direct tracking but disables introductory movement and automatic inertia.
+Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](../../../platform/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+
+Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. With `reduce_motion=1`, Apps opens on release without moving the clock. The list scrolls without overscroll or inertia and the boot mark appears immediately.
 
 `Platform::system_ui` enables touch messages for operations/errors/pairing. Bytes and phases reflect real operations; before publication, local Cancel rejects subsequent chunks/commit until a new install_begin. Atomic publication already started cannot be cancelled. An owner-thread paint sink presents “Removing data” before synchronous removal; the normal loop then shows the result without an invented percentage. Flare retains permission and dangerous remote-action confirmation. Recovery bounds its failure text and provides USB/Flare instructions using built-in fonts, without Core, filesystem or framebuffer.
 

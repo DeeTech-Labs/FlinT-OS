@@ -9,7 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
-- Pin IgniteSDK `a9698db` for the updated Spark touch screens and faster service lookups on the read-only factory volume. Update the firmware and generated factory partition together.
+- Pin IgniteSDK `5a5e81c` for swipe home from the bottom edge, optional clock seconds, instant panel changes in Reduce motion mode and faster service lookups. The built-in clock no longer takes up a tile in Apps. Update the firmware and generated factory partition together.
 - Reuse pixels on horizontal transitions and send fewer unchanged pixels over SPI. A second frame uses 134,400 bytes of PSRAM when available. The previous rendering path remains available without it.
 - Use the onboard display, touch, IMU, RTC, battery ADC, backlight, buzzer and buttons by default on [FlinT Spark](docs/en/hardware/spark.md). Regenerate local SDK configuration for 16 MiB flash and octal PSRAM. Partition offsets and background limits are unchanged.
 - Rotate Spark's landscape display and touch coordinates together by 180°. The board generator accepts both landscape orientations and validates the ST7789 address mode.

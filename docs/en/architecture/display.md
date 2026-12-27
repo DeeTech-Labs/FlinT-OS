@@ -38,18 +38,30 @@ at least 64 ms to the next deadline. It checks for input again between
 package validation and Lua startup. Either phase can delay newly arriving
 input until that phase finishes. No extra wake or framebuffer is needed.
 
-On two resets per build the same fast swipe took 78.3–78.4 ms from the
-first qualifying move in Core through the end of the first transfer with
-icons alone, and 42.5–42.6 ms with the preview ready. Idle preview work took
-about 38 ms, retaining about 1.4 KiB of internal memory. An immediate gesture
-can still load the preview synchronously. These timings exclude touch sampling.
+Core can keep up to 8 KiB of compiled Lua code with the preview. Opening the
+factory launcher requests a separate 8 KiB file buffer, revalidates the package
+and starts a fresh VM. An early gesture can still load the preview synchronously.
+
+### Spark timing
+
+An instrumented build injected three gestures into Core with two tiles,
+Russian labels and motion enabled. Each boot repeated the set three times.
+The median launcher activation fell from 36.7 ms in the baseline to 19.9 ms
+on both test boots. The final paint took another 9.9–10.0 ms. The median
+interval between completed moving frames after release fell from 24.5 to
+20.1–20.2 ms. Idle preview preparation took about 34 ms.
+
+For the fast drag above, release at (29, 120) was due 34 ms after the move.
+The first transfer finished 42.6 ms after the move in both versions. The
+launcher finished its first paint after 297 ms, down from 363 ms. These
+measurements exclude touch sampling and require the preview to be ready.
 
 ## Updating the scene
 
 1. IgniteSDK computes the dirty region. The adapter draws the first scene in full and skips empty regions. When the new scene exactly matches the opaque end of the previous scene, the adapter repaints only the bounding box of its catalog icons to preserve file checks. This requires a full-screen solid background, matching data and resource revision, and supported operations. With no icons it keeps the displayed pixels and records the new scene.
 2. With a previous scene and a second buffer, the adapter compares old and new pixels for regions larger than 4,096 pixels or a changed operation count. An ordinary repaint saves the dirty region. If it covers more than half the screen and the first operation fills the screen with a solid background, the adapter copies only the remaining area and swaps buffers. A full repaint with this background needs no copy.
 3. During a horizontal slide, `Core::paint` draws only the exposed strip into the second buffer. The adapter assembles each band in the existing DMA buffer from the previous frame and the new strip, then writes changed columns back to the main buffer. This requires a dirty region larger than half the screen, a fixed opaque background and all other operations moving together by 1–140 pixels in either direction. All other operation fields, data and `resourceRevision` must match. Supported content includes simple shapes, bitmaps, built-in fonts and `CatalogIcon` with a nonzero revision. A revision change forces a full repaint, including after a previously readable icon fails.
-4. The adapter compares bands of up to six rows. At widths of 210 pixels or more it checks the left, middle and right sections separately so that moving edges can leave the center untouched. It keeps up to eight SPI windows. A ninth span triggers a merge of the pair that adds the fewest pixels.
+4. At widths of 210 pixels or more the adapter compares three columns in bands of up to six rows. A horizontal slide uses five columns and up to four rows instead. Adjacent spans can merge early if the wider rectangle adds at most 256 pixels. A narrow moving edge keeps its own width. The planner keeps up to eight SPI windows. A ninth span triggers a merge of the pair that adds the fewest pixels.
 5. The adapter estimates transfer cost in pixels, charging 512 per extra window and 102 per DMA write. If one window costs no more than the proposed set, it sends the original dirty rectangle. Identical pixels require no transfer.
 
 ## Failures and recovery

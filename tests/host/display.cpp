@@ -701,7 +701,8 @@ void displayTests() {
     commitTests(core, canvas, expected, false);
     std::cout << "30 menu frames: " << swipeBytes << " SPI pixel bytes vs " << fallbackBytes
               << " with a single dirty rectangle\n";
-    CHECK(swipeBytes < fallbackBytes / 2);
+    // The narrow edge between labels must not inherit the width of the previous label.
+    CHECK(swipeBytes < fallbackBytes / 6);
 }
 } // namespace
 

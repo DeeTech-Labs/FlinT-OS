@@ -631,8 +631,7 @@ void deviceHardwareBegin() {
         power.begin(FLINT_POWER_BUTTON_HOLD, FLINT_POWER_BUTTON_BUTTON, FLINT_POWER_BUTTON_BOOT));
     if (power.ready()) {
         buttonOwner = xTaskGetCurrentTaskHandle();
-        powerState.seed(power.pressed());
-        bootState.seed(power.bootPressed());
+        deviceSyncButtons();
         auto error = gpio_install_isr_service(0);
         if (error == ESP_ERR_INVALID_STATE)
             error = ESP_OK;
@@ -692,13 +691,9 @@ bool devicePowerWakeReady() {
 bool deviceButtonsBusy() {
     return powerState.busy() || bootState.busy() || power.pressed() || power.bootPressed();
 }
-void deviceDiscardHeldButtons() {
-    // A prompt can wake the display between the edge and the debounce sample.
-    // Neither a held key nor its eventual release belongs to the new frame.
-    powerState = {};
-    bootState = {};
-    powerState.seed(power.pressed());
-    bootState.seed(power.bootPressed());
+void deviceSyncButtons() {
+    powerState.syncHeld(power.pressed());
+    bootState.syncHeld(power.bootPressed());
 }
 #endif
 void deviceHardwareDiagnostics(flint::Values &values) {

@@ -7,8 +7,15 @@ namespace flint::hardware {
 class ButtonState {
 public:
     using Post = Error (*)(void *, InputEvent);
-    void seed(bool down) {
-        down_ = down;
+    // Sample held keys at startup and when a full frame restores input.
+    void syncHeld(bool raw) {
+        // An accepted press still owns its hold and any debouncing release.
+        if (delivered_ && retryAt_ == UINT64_MAX)
+            return;
+        // Ignore a new press that began in the dark, even if the previous
+        // release is waiting for queue space. Keep that retry scheduled.
+        down_ = raw;
+        readAt_ = UINT64_MAX;
     }
     bool busy() const {
         return down_ || readAt_ != UINT64_MAX || retryAt_ != UINT64_MAX;

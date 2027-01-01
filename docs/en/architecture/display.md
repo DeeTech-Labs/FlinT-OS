@@ -24,6 +24,8 @@ The adapter stops PWM with the output low and pauses its timer. It then sends th
 
 The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, the owner requests a fresh scene even if Core has no dirty event. The adapter writes all 280×240 pixels before `DISPON`, then restores the latest brightness. A failed shutdown triggers an immediate full redraw. If scene transfer, panel activation or backlight activation fails during wake, the owner retries after 100, 500 and 2000 ms. Even if Recovery appears after an SPI failure, the owner requests the normal scene again without waiting for a change in Core. Automatic retries stop after three failed attempts. A new PWR press starts another series.
 
+If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
+
 While blanked, CST816 interrupts do not start sampling. The adapter clears queued touches and discards reads started before blanking. After a full frame the hardware worker probes for contact even without an interrupt. Input resumes after a valid no-contact report.
 
 Diagnostics report successful Core startup and button interrupt registration in `display_idle_ready`. The `display_state` field reflects command results (`on`, `dim`, `off`, `unlit`, `recovery`, `unavailable`). Actual light output and panel signals require device checks.

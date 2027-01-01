@@ -72,6 +72,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Deliver the matching PWR or BOOT release when Spark recovers from a backlight failure during a press. A press that only wakes the screen still sends no button events to the app.
 - Verify recovery to the selected clock and component in the USB Lua smoke test, including watch faces that keep their own Lua VM. The test also checks that the saved clock and the original foreground app are preserved.
 - Require `logic_count` to increase across at least two active samples in the [USB installation check](docs/en/development/testing.md). Dispatches before the commit and replies after its acknowledgment can no longer produce a false pass.
 - Wake Core when Spark first receives valid RTC time after startup or a failed read. Retry transient RTC failures and discard old readings during time synchronization.

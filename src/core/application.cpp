@@ -39,7 +39,7 @@ static void syncDisplayInput() {
         return;
     inputActive = displayIdle.visible();
     if (inputActive)
-        deviceDiscardHeldButtons();
+        deviceSyncButtons();
 #if FLINT_HAS_TOUCH
     touchSetScreenActive(inputActive);
 #endif

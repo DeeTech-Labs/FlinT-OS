@@ -2,7 +2,7 @@
 
 # Display and recovery
 
-The ST7789 driver (`src/modules/st7789/st7789.cpp`) uses ESP-IDF SPI Master. The board profile defines power and gamma commands, orientation and offsets. The driver runs on the main application task and waits for SPI/DMA completion before returning from a write. The caller can then reuse the buffer. The driver propagates errors and releases partially initialized resources on failure.
+The ST7789 driver (`src/modules/st7789/st7789.cpp`) uses ESP-IDF SPI Master. The board profile specifies initialization commands, orientation and offsets. Spark keeps the panel’s default power and gamma settings. The driver runs on the main application task and waits for SPI/DMA completion before returning from a write. The caller can then reuse the buffer. The driver propagates errors and releases partially initialized resources on failure.
 
 The [Spark display](../hardware/spark.md) has rounded corners with a radius of about 43 pixels. The IgniteSDK renderer uses the entire 280×240 rectangle. At 40 MHz, transmitting the RGB565 pixels alone takes 26.88 ms for a full frame.
 
@@ -11,6 +11,8 @@ The [Spark display](../hardware/spark.md) has rounded corners with a radius of a
 [Timeout selection and wake](input-and-system-ui.md) work on USB power. The main task reads `Core::screenTimeoutSeconds()` from IgniteSDK. Build the firmware and factory packages with the same SDK revision supporting `screen_timeout_s`.
 
 The main task includes both dim and off deadlines in its wait. During the last two seconds the backlight runs at a quarter of the requested brightness, limited to 1–10%. An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. A pairing code comparison wakes the screen and keeps it on. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
+
+At 100% brightness, GPIO15 stays high and the LEDC timer is paused. At 0% it stays low. Levels from 1% to 99% use 5 kHz PWM with a 1024-tick period. The backlight and buzzer use separate timers and channels.
 
 The adapter stops PWM with the output low and pauses its timer. It then sends the [ST7789V2 DISPOFF command](https://www.buydisplay.com/download/ic/ST7789V2.pdf#page=196) and invalidates the previous scene. Board power remains latched. The MCU continues running Core, USB and BLE. Both normal rendering and synchronous `Platform::present` skip frames. The adapter remembers brightness requests until wake.
 

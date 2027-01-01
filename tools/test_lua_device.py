@@ -11,8 +11,33 @@ import time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "platform/tools"))
-from companion import Companion, DeviceError, text
+from companion import Companion, DeviceError, Reader, text
 from compile_ignite import compile_project
+
+
+def clock_role(client):
+    reader = Reader(client.request("settings_get"))
+    settings = {reader.text(): reader.text() for _ in range(reader.number(2))}
+    if reader.offset != len(reader.data):
+        raise ValueError("Trailing settings data")
+    role = settings.get("role1", "system.clock/main")
+    if role.count("/") != 1 or not all(role.split("/")):
+        raise ValueError("Invalid clock selection")
+    return role
+
+
+def verify_recovery(client, role, scripted, case):
+    info = client.info()
+    active = info["active"] + "/" + info["component"]
+    assert active == role, (case, "wrong restored clock", active, role)
+    assert clock_role(client) == role, (case, "clock selection changed")
+    diagnostics = client.diagnostics()
+    used, peak = diagnostics["lua_used_bytes"], diagnostics["lua_peak_bytes"]
+    if scripted:
+        assert 0 < used <= peak <= 32768, (case, used, peak)
+    else:
+        assert used == peak == 0, (case, used, peak)
+    return diagnostics
 
 
 def main():
@@ -42,6 +67,11 @@ def main():
         project = json.loads((ROOT / "platform/examples/flappy-bird/project.json").read_text())
         with tempfile.TemporaryDirectory() as directory, ExitStack() as cleanup:
             cleanup.callback(client.launch, previous["active"], previous["component"])
+            # Launching a clock temporarily does not change the persisted clock role.
+            role = clock_role(client)
+            client.launch(*role.split("/"))
+            scripted = client.diagnostics()["lua_used_bytes"] > 0
+            report["clock"] = {"role": role, "scripted": scripted}
             client.launch("system.clock")
             report["baseline"] = client.diagnostics()
             root = Path(directory)
@@ -86,9 +116,7 @@ def main():
                 install("test.lua-"+name,source)
                 client.launch("test.lua-"+name)
                 time.sleep(.25)
-                assert client.info()["active"] == "system.clock", name+" did not recover"
-                diagnostics = client.diagnostics()
-                assert diagnostics["lua_used_bytes"] == 0
+                diagnostics = verify_recovery(client, role, scripted, name)
                 expected = {"loop":15,"memory":10,"forbidden":1}[name]
                 assert diagnostics["last_logic_error"] == expected, (name, diagnostics)
                 report["recovery"][name]={"passed":True,"error":expected}
@@ -99,8 +127,11 @@ def main():
                 except DeviceError as error:
                     assert error.code == {"parse":1,"init-loop":15}[name], (name,error.code)
                 else: raise AssertionError(name+" unexpectedly launched")
-                assert client.info()["active"] == "system.clock", name+" failed-launch recovery"
+                verify_recovery(client, role, scripted, name)
                 report["recovery"][name]=True
+        restored = client.info()
+        assert (restored["active"], restored["component"]) == (previous["active"], previous["component"])
+        assert clock_role(client) == role
         report["final"] = client.diagnostics()
         assert report["final"]["main_stack_watermark_bytes"] > 4096
         assert report["game"]["lua_peak_bytes"] <= 32768

@@ -56,3 +56,5 @@ only hardware. [Acceptance](../hardware/sensor-service.md), [host checks](../dev
 Explicit physical smoke after creating temp/: `python tools/test_lua_device.py --port COM7
 --report temp/spark-lua.json`. It changes test.lua-* packages/active application, not firmware;
 it is separate from normal CTest. Other OS/IDF versions need their own validation.
+
+After a script fault, the test checks the saved clock package and component. A Lua watch face must have a live VM within 32 KiB. A declarative face must release Lua memory. On completion the test restores the original foreground app and verifies the saved clock selection.

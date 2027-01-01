@@ -49,16 +49,17 @@ esp_err_t PwmOutput::begin(
 esp_err_t PwmOutput::set(unsigned duty, unsigned frequency) {
     if (!ready_)
         return ESP_ERR_INVALID_STATE;
-    if (duty > 1023 || (frequency && (frequency < 100 || frequency > 20000)))
+    if (duty > PeriodTicks || (frequency && (frequency < 100 || frequency > 20000)))
         return ESP_ERR_INVALID_ARG;
     if (frequency) {
         const auto error = ledc_set_freq(LEDC_LOW_SPEED_MODE, timer_, frequency);
         if (error != ESP_OK)
             return error;
     }
-    if (!duty) {
-        // Duty updates latch at the next PWM cycle. Drive idle low before freezing the timer.
-        const auto error = ledc_stop(LEDC_LOW_SPEED_MODE, channel_, 0);
+    if (duty == 0 || duty == PeriodTicks) {
+        // Latch a static output before pausing. Duty updates take effect only at
+        // a cycle boundary, and the largest ordinary duty still pulses low.
+        const auto error = ledc_stop(LEDC_LOW_SPEED_MODE, channel_, duty == PeriodTicks ? 1 : 0);
         if (error != ESP_OK)
             return error;
         return ledc_timer_pause(LEDC_LOW_SPEED_MODE, timer_);

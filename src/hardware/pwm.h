@@ -3,6 +3,8 @@
 namespace flint::hardware {
 class PwmOutput {
 public:
+    // Full-cycle requests use a constant level, never a 10-bit duty register value.
+    static constexpr unsigned PeriodTicks = 1u << LEDC_TIMER_10_BIT;
     PwmOutput() = default;
     ~PwmOutput();
     PwmOutput(const PwmOutput &) = delete;

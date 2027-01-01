@@ -8,7 +8,7 @@ Swipe up from the bottom edge of an app to return to the selected watchface. Sta
 
 Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](../../../platform/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
-In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen dims two seconds before turning off. While it is visible, a touch or button restores brightness and performs its usual action.
+In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
 
 To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison request wakes the display automatically. [How screen timeout works](display.md).
 

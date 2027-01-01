@@ -23,6 +23,7 @@
 #define FLINT_DISPLAY_IDLE (FLINT_HAS_DISPLAY && FLINT_HAS_BACKLIGHT && FLINT_HAS_POWER_BUTTON)
 #if FLINT_DISPLAY_IDLE
 #include "display/idle.h"
+#include "display/motion.h"
 #endif
 
 #if CONFIG_BT_NIMBLE_ENABLED
@@ -32,7 +33,8 @@ static constexpr bool BleSupported = false;
 #endif
 static std::unique_ptr<flint::Core> core;
 #if FLINT_DISPLAY_IDLE
-static flint::firmware::DisplayIdle displayIdle;
+static flint::firmware::DisplayIdle displayIdle(
+    [] { return flint::firmware::reducedMotion(*core); });
 static bool pairingVisible{}, idleAvailable{}, inputActive = true;
 static void syncDisplayInput() {
     if (inputActive == displayIdle.visible())
@@ -80,6 +82,10 @@ std::optional<flint::Frame> coreRequest(const flint::Frame &frame, flint::Sessio
     ++counters.requests;
     if (reply && (reply->payload.size() < 2 || flint::u16(reply->payload.data())))
         ++counters.requestErrors;
+#if FLINT_DISPLAY_IDLE
+    else if (reply && frame.method == flint::Method::settings_set)
+        displayIdle.settingsChanged();
+#endif
     counters.maxRequestUs = std::max(counters.maxRequestUs, uint64_t(esp_timer_get_time() - start));
     return reply;
 }

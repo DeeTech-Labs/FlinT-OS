@@ -10,7 +10,13 @@ The [Spark display](../hardware/spark.md) has rounded corners with a radius of a
 
 [Timeout selection and wake](input-and-system-ui.md) work on USB power. The main task reads `Core::screenTimeoutSeconds()` from IgniteSDK. Build the firmware and factory packages with the same SDK revision supporting `screen_timeout_s`.
 
-The main task includes both dim and off deadlines in its wait. During the last two seconds the backlight runs at a quarter of the requested brightness, limited to 1–10%. An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. A pairing code comparison wakes the screen and keeps it on. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
+Two seconds before shutdown, the main task starts a 280 ms fade with up to eight steps spaced 40 ms apart. Changes are larger at first and smaller near the end. The backlight holds at a quarter of the last accepted brightness request, rounded down and limited to 1–10%, until shutdown. A touch or button immediately restores the requested brightness. Reduced motion (`reduce_motion=1`) selects the final dim level in a single step.
+
+The main task uses its existing wait. Each step and the off deadline are relative to the last activity. Late work skips expired steps and the scheduler merges identical PWM levels. A static screen at 100% brightness needs up to seven additional wakeups per idle period. Reduced motion adds none. These are scheduled deadlines and may coincide with other work. Dimming requires no new frames, polling loop or extra task.
+
+At the start of a fade the adapter reads the motion preference through a local `settings_get` call. A successful settings write over a transport invalidates the cached preference. A failed read skips intermediate steps. A PWM failure returns an error to Core and recovery uses the last accepted brightness. A failed fade skips the remaining steps and preserves the original off deadline. While waiting for a frame retry, a new request updates the target and the backlight only turns on after a complete frame.
+
+An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. A pairing code comparison wakes the screen and keeps it on. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
 
 The adapter stops PWM with the output low and pauses its timer. It then sends the [ST7789V2 DISPOFF command](https://www.buydisplay.com/download/ic/ST7789V2.pdf#page=196) and invalidates the previous scene. Board power remains latched. The MCU continues running Core, USB and BLE. Both normal rendering and synchronous `Platform::present` skip frames. The adapter remembers brightness requests until wake.
 

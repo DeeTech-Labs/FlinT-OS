@@ -123,10 +123,11 @@ valid reading, this policy imposes no restriction. A failed or stale sample pres
 the previous decision. Core needs a fresh reading at or above the threshold to lift
 the restriction. Disabling battery monitoring also disables this policy.
 
-The factory Services app shows actual service rows, three per page, state/reason and
-state-dependent Start/Stop, Pause/Resume, Auto and Revoke controls. Actions execute only on
-input release; target/action changes during a gesture cancel the command. Users can stop
-a service and revoke execution locally without Flare. Core requires a verified installed
+The factory **Services** app shows three services per page with their state and reason.
+The service card offers **Start**, **Stop**, **Pause**, **Resume**, **Auto off**, **Auto on**
+and **Revoke** depending on the service state and execution permission. Actions execute
+on release. Changing the selected service or action during a gesture cancels the command.
+Users can stop a service and revoke execution on the watch. Core requires a verified installed
 factory package and system.diagnostics; ordinary UI/service VMs cannot gain this privilege
 from a package ID. The app requires CapBackground and is excluded on unsupported models.
 

@@ -31,7 +31,13 @@ python tools/check_install_responsiveness.py --port /dev/ttyACM0 --output temp/i
 
 The check reserves `test.flint.installcheck` and stops if that ID is already installed. It rejects
 a damaged upload, retries from byte zero, interrupts verification, reconnects, resumes and
-rolls back version 2 to version 1. During publication the Operations screen covers the counter,
-so the report uses foreground `logic_count` samples collected while `install_active` is set.
+rolls back version 2 to version 1. During publication the Operations screen covers the counter.
 It restores the prior application and removes its own package at the end. Check the JSON for
 cleanup errors if the cable is disconnected during a run.
+
+To confirm foreground Lua execution, the check needs at least two `logic_count` samples
+with `install_active=1` before the `install_commit` reply. The count must increase
+between the first and last samples. The pre-commit count is for reference only.
+Too few samples or a decreasing count cause an `Inconclusive` error. An unchanged
+count produces a separate failure. Both outcomes preserve the samples and the reason
+in the JSON report. Insufficient data alone does not establish an application hang.

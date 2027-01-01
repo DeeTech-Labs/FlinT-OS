@@ -13,7 +13,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
-- Pin IgniteSDK `b6dc75b` for the 14-package Spark factory image, including `system.calendar`. Update the firmware and `factory.bin` together. The partition layout is unchanged.
+- Pin IgniteSDK `a453e55` for the 14-package Spark factory image, including `system.calendar`. Classic and Orbit show the current time in the watch face preview. Spark indexes all 14 packages when preparing the launcher and looking up services. Update the firmware and `factory.bin` together. The partition layout is unchanged.
 - Use IgniteSDK `205a991` for Countdown and preserve the first touch if the watch face chooser is replaced before the next frame. Update the firmware and factory image together.
 - Integrate the full-screen app list, Watch faces chooser, quick settings and alarms with IgniteSDK `4a051c3`. Rebuild the application and factory image together. A muted alarm still wakes the display. Read reduced motion from Core and use event-driven RTC recovery on Spark.
 - Pin IgniteSDK `9f604a7` for the screen timeout setting in Settings and the authenticated Companion API. The default is 15 seconds.

@@ -25,6 +25,7 @@
 #endif
 #if FLINT_HAS_POWER_BUTTON
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "hardware/button_state.h"
 #include "modules/power_button/power_button.h"
 #endif
@@ -67,6 +68,7 @@ flint::modules::PwmBacklight backlight;
 flint::modules::PowerButton power;
 flint::hardware::ButtonState powerState, bootState;
 TaskHandle_t buttonOwner{};
+bool buttonsReady{};
 void IRAM_ATTR buttonIrq(void *) {
     BaseType_t higherPriorityWoken = pdFALSE;
     xTaskNotifyFromISR(buttonOwner, CoreWakeButtons, eSetBits, &higherPriorityWoken);
@@ -645,6 +647,9 @@ void deviceHardwareBegin() {
             error = gpio_intr_enable(gpio_num_t(FLINT_POWER_BUTTON_BUTTON));
         if (error == ESP_OK)
             error = gpio_intr_enable(gpio_num_t(FLINT_POWER_BUTTON_BOOT));
+        buttonsReady = error == ESP_OK;
+        if (buttonsReady)
+            deviceButtonsInterrupt(); // Re-sample edges during registration.
         report("button IRQ", error);
     }
 #endif
@@ -673,6 +678,28 @@ void deviceHardwareWakeFromIsr() {
         portYIELD_FROM_ISR();
 #endif
 }
+#if FLINT_HAS_TOUCH
+void deviceRequestTouchProbe() {
+    touchIrqPending.store(true, std::memory_order_relaxed);
+    wakeWorker();
+}
+#endif
+#if FLINT_HAS_POWER_BUTTON
+bool devicePowerWakeReady() {
+    return buttonsReady;
+}
+bool deviceButtonsBusy() {
+    return powerState.busy() || bootState.busy() || power.pressed() || power.bootPressed();
+}
+void deviceDiscardHeldButtons() {
+    // A prompt can wake the display between the edge and the debounce sample.
+    // Neither a held key nor its eventual release belongs to the new frame.
+    powerState = {};
+    bootState = {};
+    powerState.seed(power.pressed());
+    bootState.seed(power.bootPressed());
+}
+#endif
 void deviceHardwareDiagnostics(flint::Values &values) {
 #if FLINT_HAS_I2C || FLINT_BATTERY_ENABLED
     values["hardware_worker_ready"] = worker ? "1" : "0";

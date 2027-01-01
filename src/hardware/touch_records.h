@@ -15,6 +15,10 @@ public:
     bool empty() const {
         return count_ == 0;
     }
+    void discard() {
+        head_ = count_ = 0;
+        overflow_ = false;
+    }
     void push(RawTouch sample) {
         if (count_ && sample.valid) {
             const auto &last = records_[(head_ + count_ - 1) % records_.size()];

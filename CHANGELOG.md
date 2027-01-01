@@ -51,7 +51,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Reduce SPI validation code in IRAM by omitting detailed ESP-IDF check-macro messages only in `esp_driver_spi`; retain argument checks, error returns, assertions and FlinT error handling.
 
 ### Added
-- Spark dims two seconds before the [configured screen timeout](docs/en/architecture/input-and-system-ui.md) and turns off the panel output and backlight. PWR wakes the screen without activating the app. Pairing prompts wake it automatically. Core, USB and BLE stay active. Build firmware and factory packages together with an IgniteSDK revision supporting `screen_timeout_s`.
+- Spark dims two seconds before the [configured screen timeout](docs/en/architecture/input-and-system-ui.md) and turns off the panel output and backlight. PWR wakes the screen without activating the app. A failed wake transfer retries the full scene up to three times, even on a static watchface. Pairing prompts wake it automatically. Core, USB and BLE stay active. Build firmware and factory packages together with an IgniteSDK revision supporting `screen_timeout_s`.
 - Cooperative background-service admission using live internal heap, a model-wide memory/CPU pool, low-voltage pause policy and a factory Services screen for offline start/stop/pause/autostart/revoke. Spark limits are provisional until physical measurements.
 - System battery-voltage freshness, verified asynchronous RTC write/readback, debounced focused buttons, muted/rate-limited buzzer control and diagnostic scheduling counters.
 - Add shared-I2C QMI8658C/PCF85063A drivers, calibrated battery ADC, PWM backlight/buzzer and GPIO power/buttons.

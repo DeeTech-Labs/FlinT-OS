@@ -508,6 +508,39 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
     displayScene(core, scene);
     idle.presented(now);
     CHECK(s.pixelWrites == 40 && s.light == 50 && idle.visible());
+
+    // A successful recovery frame after an SPI error must not complete a static wake.
+    for (const bool persistent : {false, true}) {
+        now += 5000;
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.accepts({InputKind::press, 1}));
+        for (unsigned delay : {100, 500, 2000, 0}) {
+            CHECK(idle.render(false, now, 5, true, false, false));
+            clearTransfers();
+            s.failTransfer = 6; // First pixel write fails, then recovery succeeds.
+            displayScene(core, scene);
+            idle.presented(now);
+            s.failTransfer = 0;
+            CHECK(displayInRecovery() && displayVisible() && s.light == 50 && s.gram != expected);
+            CHECK(idle.nextWake() == (delay ? now + delay : UINT64_MAX));
+            CHECK(!idle.render(true, now + 99, 5, true, false, false));
+            if (!delay) {
+                now += 60000;
+                CHECK(!idle.render(true, now, 5, true, false, false));
+                CHECK(!idle.accepts({InputKind::press, 1}));
+            }
+            now += delay;
+            if (!persistent)
+                break;
+        }
+        CHECK(idle.render(false, now, 5, true, false, false));
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && !displayInRecovery() && s.gram == expected && s.pixelWrites == 40);
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(idle.nextWake() == now + 3000);
+    }
     CHECK(s.allocations == allocations);
 }
 

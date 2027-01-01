@@ -79,7 +79,9 @@ public:
     }
     // Re-arm only after the full frame, DISPON and PWM have all succeeded.
     void presented(uint64_t now) {
-        if (!displayVisible()) {
+        // A failed scene transfer can still light a complete recovery frame.
+        // During wake the normal scene must succeed, even on a static watchface.
+        if (!displayVisible() || (refresh_ && displayInRecovery())) {
             if (!refresh_)
                 refresh(now);
             constexpr unsigned delays[]{100, 500, 2000};

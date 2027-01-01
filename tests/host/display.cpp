@@ -801,6 +801,37 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(!core.alarmRinging() && core.runtime().generation() == generation);
         CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
         CHECK(idle.nextWake() == now + 3000);
+
+        // Start a minute, leave Countdown and let the panel go dark. The scheduler must
+        // wake the panel at the monotonic deadline even when the buzzer is muted.
+        CHECK(core.launch("system.timer", "main") == Error::ok);
+        core.tick();
+        tap(40, 140);
+        const auto deadline = now + 60000;
+        CHECK(core.launch("system.clock", "main") == Error::ok);
+        core.tick();
+        const auto clockGeneration = core.runtime().generation();
+        now += 5000;
+        core.tick();
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.visible() && !s.light);
+        now = deadline - 1;
+        core.tick();
+        CHECK(!core.alarmRinging() && core.nextWake() == deadline);
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        now = deadline;
+        const bool countdownDirty = core.tick();
+        CHECK(core.alarmRinging());
+        CHECK(idle.render(countdownDirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(core.scene(scene) == Error::ok);
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40);
+        tap(205, 195);
+        CHECK(!core.alarmRinging() && core.runtime().generation() == clockGeneration);
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(idle.nextWake() == now + 3000);
 #endif
     }
     fs::remove_all(path);

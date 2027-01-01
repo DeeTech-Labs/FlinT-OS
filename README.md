@@ -41,7 +41,7 @@ python tools/select_device.py --device flint_spark --build-dir build/spark --sdk
 
 ## Приложения и управление
 
-В **Ignite Hub** приложения [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare) можно устанавливать, запускать и удалять пользовательские пакеты, выбирать циферблат, тему и язык, выдавать и отзывать разрешения. [Формат Ignite и сборка пакета](docs/ru/development/ignite-packages.md).
+В **Ignite Hub** приложения [Flint Flare](https://github.com/DeeTech-Labs/Flint-Flare) можно устанавливать, запускать и удалять пользовательские пакеты, выбирать циферблат, тему и язык, выдавать и отзывать разрешения. [Формат Ignite и сборка пакета](docs/ru/development/ignite-packages.md).
 
 ## Аппаратная конфигурация Spark
 

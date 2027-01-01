@@ -4,7 +4,7 @@
 
 Clock is declarative. It refreshes once a minute by default. With Settings → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. Apps shows four rows. Tap a row to launch it. Scroll vertically and tap the screen to stop scrolling. Swipe right to return to the watchface. The list reserves the bottom 8 px for Home.
 
-Swipe down from the top of the watchface to adjust brightness and sound. Start in the top 28 pixels and move down at least 48 pixels. Open **Apps → Watch faces** to preview or select an installed face. Each face is a separate Ignite package. The launcher lists only app components. Holding still for 600 ms on a watchface opens the same chooser. On scripted faces, hold the right edge. Moving more than 8 pixels before the hold triggers cancels it.
+Swipe down from the top of the watchface to adjust brightness and sound. Start in the top 28 pixels and move down at least 48 pixels. Open **Apps → Watch faces** to preview or select an installed face. An Ignite package can contain multiple faces. All faces in a package install and update together. The launcher lists only app components. Holding still for 600 ms on a watchface opens the same chooser. On scripted faces, hold the right edge. Moving more than 8 pixels before the hold triggers cancels it.
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
@@ -12,7 +12,9 @@ Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and
 
 In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
 
-To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison or alarm wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
+In **Apps → Countdown**, tap 1, 5 or 15 minutes to start immediately. For a custom interval, tap **Edit**, set the duration, then tap **Done → Start**. Return to the watch face or use another app. The countdown uses monotonic time and stays on schedule across time zone changes. At the deadline, tap **Repeat** or **Stop**. Only one system countdown runs at a time. Restarting the watch clears it. The separately installed **Timer** example counts down only while open.
+
+To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison, alarm or countdown alert wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
 
 Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. With `reduce_motion=1`, Apps opens on release without moving the clock. The list scrolls without overscroll or inertia and the boot mark appears immediately.
 

@@ -16,7 +16,7 @@ The main task uses its existing wait. Each step and the off deadline are relativ
 
 At the start of a fade the adapter reads the current motion preference from `Core::reducedMotion()`. A PWM failure returns an error to Core and recovery uses the last accepted brightness. A failed fade skips the remaining steps and preserves the original off deadline. While waiting for a frame retry, a new request updates the target and the backlight only turns on after a complete frame.
 
-An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. A pairing code comparison or active alarm wakes the screen and keeps it on, even with sound muted. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
+An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. Core schedules the next wake at the countdown deadline even when the panel is off. A pairing prompt, alarm or countdown alert wakes the screen and keeps it on until dismissed or timed out, even with sound muted. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
 
 At 100% brightness, GPIO15 stays high and the LEDC timer is paused. At 0% it stays low. Levels from 1% to 99% use 5 kHz PWM with a 1024-tick period. The backlight and buzzer use separate timers and channels.
 

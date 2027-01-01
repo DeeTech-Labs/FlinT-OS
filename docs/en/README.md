@@ -41,7 +41,7 @@ Before writing firmware, verify the [board revision and pin assignments](hardwar
 
 ## Application controls
 
-Use **Ignite Hub** in [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare) to install, launch and remove user packages, select the watch face, theme and language, and grant or revoke permissions. [Ignite package format and build guide](development/ignite-packages.md).
+Use **Ignite Hub** in [Flint Flare](https://github.com/DeeTech-Labs/Flint-Flare) to install, launch and remove user packages, select the watch face, theme and language, and grant or revoke permissions. [Ignite package format and build guide](development/ignite-packages.md).
 
 ## Spark hardware
 

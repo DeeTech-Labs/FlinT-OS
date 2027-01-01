@@ -8,7 +8,11 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 ## [Unreleased]
 
+### Added
+- Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
+
 ### Changed
+- Use IgniteSDK `205a991` for Countdown and preserve the first touch if the watch face chooser is replaced before the next frame. Update the firmware and factory image together.
 - Integrate the full-screen app list, Watch faces chooser, quick settings and alarms with IgniteSDK `4a051c3`. Rebuild the application and factory image together. A muted alarm still wakes the display. Read reduced motion from Core and use event-driven RTC recovery on Spark.
 - Pin IgniteSDK `9f604a7` for the screen timeout setting in Settings and the authenticated Companion API. The default is 15 seconds.
 - Spark leaves the battery ADC off by default. Enable `CONFIG_FLINT_BATTERY_CONNECTED` only with a connected battery. When enabled, a missing or stale voltage reading keeps the last service power decision until a fresh sample arrives.

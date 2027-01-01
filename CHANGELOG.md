@@ -73,6 +73,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 ### Fixed
 - Verify recovery to the selected clock and component in the USB Lua smoke test, including watch faces that keep their own Lua VM. The test also checks that the saved clock and the original foreground app are preserved.
+- Require `logic_count` to increase across at least two active samples in the [USB installation check](docs/en/development/testing.md). Dispatches before the commit and replies after its acknowledgment can no longer produce a false pass.
 - Wake Core when Spark first receives valid RTC time after startup or a failed read. Retry transient RTC failures and discard old readings during time synchronization.
 - Hold the Spark backlight continuously high at 100% brightness. Only intermediate levels use PWM. The dedicated backlight timer pauses at either endpoint.
 - Keep the running app across Python Companion reconnects on Spark over Linux USB. The Lua board check waits for the installation notice to close, refuses occupied test IDs and removes the packages it creates even when a test fails.

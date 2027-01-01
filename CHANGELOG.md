@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Check 100 Spark USB Companion sessions with explicit close acknowledgments, firmware identity checks and a JSON report of timings and available counters. See [USB session testing](docs/en/development/testing.md).
 - Open Events on Spark to save up to 16 local entries, with up to three per date. Entries survive a restart and have no alerts or external synchronization.
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
@@ -74,6 +75,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Open the Events guides and other SDK documentation at the pinned revision on GitHub. Check the destinations and anchors locally even when the submodule is initialized.
 - Correct the device guide to show how to turn Bluetooth back on in Spark Settings or through Flare over USB. Match the service, clock and recovery instructions to the controls in both languages.
 - Deliver the matching PWR or BOOT release when Spark recovers from a backlight failure during a press. A press that only wakes the screen still sends no button events to the app.
 - Verify recovery to the selected clock and component in the USB Lua smoke test, including watch faces that keep their own Lua VM. The test also checks that the saved clock and the original foreground app are preserved.

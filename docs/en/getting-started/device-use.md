@@ -27,7 +27,8 @@ If touch input is unavailable, use Flare over USB.
 Time sync/UTC offset require confirmed results; RTC failure can be partial Core/RTC success.
 The profile configures manual brightness and buzzer mute. Without an external ambient
 light sensor, enabling automatic brightness returns `not_supported`.
-The ADC measures battery voltage. Charge percentage, charging status and remaining time
+Battery voltage requires a connected battery and [monitoring enabled](../hardware/spark.md).
+Charge percentage, charging status and remaining time
 are unavailable. Explicit diagnostic leases end on panel close/disconnect and
 are separate from application grants.
 

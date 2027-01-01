@@ -65,6 +65,14 @@ target_include_directories(peripheral_output_tests PRIVATE peripherals_idf cst81
 target_compile_features(peripheral_output_tests PRIVATE cxx_std_20)
 add_test(NAME peripheral_outputs COMMAND peripheral_output_tests)
 
+# ADC-equipped board with the default USB-only configuration. Deliberately
+# omit the ADC driver so an accidental dependency on it also fails the link.
+add_executable(battery_policy_tests battery_policy.cpp ../../src/hardware/peripherals.cpp)
+target_include_directories(battery_policy_tests PRIVATE peripherals_idf idf cst816_idf ../../src)
+target_compile_definitions(battery_policy_tests PRIVATE FLINT_HAS_BATTERY=1)
+target_link_libraries(battery_policy_tests PRIVATE Flint::Platform)
+add_test(NAME battery_policy COMMAND battery_policy_tests)
+
 add_executable(environmental_tests environmental_sensors.cpp ../../src/hardware/i2c.cpp
     ../../src/hardware/bosch280.cpp ../../src/modules/veml7700/veml7700.cpp)
 target_include_directories(environmental_tests PRIVATE peripherals_idf cst816_idf ../../src)

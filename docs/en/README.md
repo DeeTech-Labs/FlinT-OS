@@ -45,7 +45,7 @@ Use **Ignite Hub** in [FlinT Flare](https://github.com/DeeTech-Labs/Flint-Flare)
 
 ## Spark hardware
 
-The `flint_spark` profile targets the **ESP32-S3** with a 240×280 ST7789V2 display and a 280×240 UI. It enables touch input, backlight, IMU, RTC, battery voltage measurement, buzzer, power control and buttons. Spark uses 16 MiB of QIO flash and 8 MiB of octal PSRAM at 80 MHz. To connect, update Flare to a build that supports `flint_spark`. [Pinout](hardware/spark.md) · [Flash layout and migration](development/configuration.md).
+The `flint_spark` profile targets the **ESP32-S3** with a 240×280 ST7789V2 display and a 280×240 UI. It enables touch input, backlight, IMU, RTC, buzzer, power control and buttons. Battery voltage monitoring defaults to off. Spark uses 16 MiB of QIO flash and 8 MiB of octal PSRAM at 80 MHz. To connect, update Flare to a build that supports `flint_spark`. [Pinout](hardware/spark.md) · [Flash layout and migration](development/configuration.md).
 
 ## Project layout and testing
 

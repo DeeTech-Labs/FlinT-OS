@@ -11,9 +11,24 @@ A migration from the previous map moves `ota_1`, `factory` and `storage`. Before
 
 Hardware sources are under `src/modules/`. Device selection generates the board headers before component configuration. There is no C3 profile.
 
+## Checking the Spark image for Wi-Fi driver code
+
+Spark uses USB and BLE. On ESP32-S3 the hidden ESP-IDF 6.1 option
+`CONFIG_ESP_WIFI_ENABLED=y` indicates SDK support for Wi-Fi. Forcing it to `n`
+breaks the `esp_wifi_remote` build. Libraries listed on the linker command
+line may contribute no code to the firmware.
+
+After linking and before generating the `.bin`, the [Spark check](../../../tools/check_spark_wifi.py)
+runs `CMAKE_NM` on the application ELF and driver archives. The build fails
+if the ELF contains executable driver symbols, including startup, scanning,
+connection and remote APIs, or the check cannot read the required symbols.
+ROM addresses, data tables and shared BLE radio power functions do not indicate
+that the Wi-Fi driver is present. This check covers the linked image.
+It does not measure physical radio activity.
+
 ## BLE policy
 
-`ble_enabled` is persisted separately from Companion and defaults to enabled. Restore access over USB after disabling it. `CONFIG_FLINT_BLE_START_MEMORY_REQUIREMENT` reserves 64 KiB internal beyond the common reserve for startup. See [ARCHITECTURE.md](../architecture/ble-lifecycle.md) for lifecycle, worker, diagnostics and failures.
+`ble_enabled` is persisted separately from Companion and defaults to enabled. On Spark, re-enable Bluetooth in Settings or over USB. `CONFIG_FLINT_BLE_START_MEMORY_REQUIREMENT` reserves 64 KiB internal beyond the common reserve for startup. See [ARCHITECTURE.md](../architecture/ble-lifecycle.md) for lifecycle, worker, diagnostics and failures.
 
 [Configuration layout and migration](repository-layout.md). Version: `config/version.cmake`; default ID: `config/devices.json`; generated files: `<build-dir>/generated/`.
 

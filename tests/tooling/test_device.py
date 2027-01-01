@@ -138,6 +138,7 @@ class DeviceTests(unittest.TestCase):
             self.assertIn('#include "input/touch_state.h"', touch)
             self.assertIn("FLINT_TOUCH_TRANSFORM{280, 240, true, false, true}", touch)
             cmake = (board / "device.cmake").read_text()
+            self.assertIn('set(FLINT_DEVICE_ID "flint_spark")', cmake)
             for item in ("modules/st7789/st7789.cpp", "modules/st7789/display.cpp",
                          "modules/cst816/cst816.cpp", "modules/cst816/touch.cpp", "input/touch_state.cpp",
                          "modules/qmi8658/qmi8658.cpp", "modules/pcf85063/pcf85063.cpp",

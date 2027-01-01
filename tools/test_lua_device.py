@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Explicit destructive-to-test-packages Lua smoke test. Never flashes or erases Flash."""
+"""USB Lua smoke test using temporary packages on a connected Spark."""
+from contextlib import ExitStack
 import argparse
 import json
+import re
+import struct
 import sys
 import tempfile
 import time
@@ -17,29 +20,51 @@ def main():
     parser.add_argument("--port",required=True)
     parser.add_argument("--report",type=Path,required=True)
     args = parser.parse_args()
+    if not __debug__:
+        raise SystemExit("Run without -O to enable the hardware test assertions")
+    if args.report.exists():
+        raise SystemExit("Refusing to overwrite an existing report")
+    args.report.parent.mkdir(parents=True, exist_ok=True)
     client = Companion(args.port)
+    client.serial.timeout = .02
     report = {}
     try:
         report["device"] = client.hello()
-        client.launch("system.clock")
-        report["baseline"] = client.diagnostics()
+        previous = client.info()
+        assert previous["active"] and previous["component"]
         for name in ("game","loop","memory","forbidden","parse","init-loop"):
-            try: client.request("remove", text("test.lua-"+name))
+            ident = "test.lua-" + name
+            try: client.request("package_read", text(ident) + struct.pack("<I", 0))
             except DeviceError as error:
                 if error.code != 7: raise
+            else:
+                raise SystemExit(f"Refusing to overwrite installed package {ident}")
         project = json.loads((ROOT / "platform/examples/flappy-bird/project.json").read_text())
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as cleanup:
+            cleanup.callback(client.launch, previous["active"], previous["component"])
+            client.launch("system.clock")
+            report["baseline"] = client.diagnostics()
             root = Path(directory)
             def install(ident, source, version=1):
                 project["id"],project["version"] = ident,version
                 (root / "main.lua").write_text(source)
-                client.install(compile_project(project,root))
+                installed = client.install(compile_project(project,root))
+                cleanup.callback(client.request, "remove", text(installed))
+                assert installed == ident
             install("test.lua-game",(ROOT / "platform/examples/flappy-bird/main.lua").read_text())
+            # Wait for the installation overlay to close before starting the short
+            # animation. Otherwise the first samples all contain the same notice.
+            deadline = time.monotonic() + 4
+            while not re.search(rb"(?:\d\d:\d\d|--:--)", client.request("scene")):
+                if time.monotonic() > deadline:
+                    raise RuntimeError("Clock did not reappear after installation")
+                time.sleep(.05)
             client.launch("test.lua-game")
             scenes=[]
             for _ in range(3):
                 time.sleep(.12)
                 scenes.append(client.request("scene"))
+            assert all(b"Score: " in scene for scene in scenes), "unexpected foreground scene"
             assert len(set(scenes)) > 1, "game scene does not advance"
             assert client.info()["active"] == "test.lua-game"
             report["game"] = client.diagnostics()
@@ -76,11 +101,9 @@ def main():
                 else: raise AssertionError(name+" unexpectedly launched")
                 assert client.info()["active"] == "system.clock", name+" failed-launch recovery"
                 report["recovery"][name]=True
-            for name in ("game","loop","memory","forbidden","parse","init-loop"):
-                client.request("remove", text("test.lua-"+name))
-            report["final"] = client.diagnostics()
-            assert report["final"]["main_stack_watermark_bytes"] > 4096
-            assert report["game"]["lua_peak_bytes"] <= 32768
+        report["final"] = client.diagnostics()
+        assert report["final"]["main_stack_watermark_bytes"] > 4096
+        assert report["game"]["lua_peak_bytes"] <= 32768
         report["passed"] = True
         args.report.write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report,indent=2))

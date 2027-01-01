@@ -2,6 +2,7 @@
 #include "board/device_config.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "hardware/battery_policy.h"
 #if FLINT_HAS_I2C
 #include "i2c.h"
 #endif
@@ -12,7 +13,8 @@
 #if FLINT_HAS_IMU
 #include "modules/qmi8658/qmi8658.h"
 #endif
-#if FLINT_HAS_BATTERY
+#if FLINT_BATTERY_ENABLED
+#include "board/device_background.h"
 #include "modules/battery_adc/battery_adc.h"
 #endif
 #if FLINT_HAS_BUZZER
@@ -52,7 +54,7 @@ flint::modules::Pcf85063 rtc;
 #if FLINT_HAS_IMU
 flint::modules::Qmi8658 imu;
 #endif
-#if FLINT_HAS_BATTERY
+#if FLINT_BATTERY_ENABLED
 flint::modules::BatteryAdc battery;
 #endif
 #if FLINT_HAS_BUZZER
@@ -96,7 +98,7 @@ bool muted{};
 [[maybe_unused]] uint64_t now() {
     return uint64_t(esp_timer_get_time() / 1000);
 }
-#if FLINT_HAS_I2C || FLINT_HAS_BATTERY
+#if FLINT_HAS_I2C || FLINT_BATTERY_ENABLED
 TaskHandle_t worker{};
 std::atomic<bool> touchIrqPending{};
 portMUX_TYPE mailboxLock = portMUX_INITIALIZER_UNLOCKED;
@@ -116,10 +118,11 @@ esp_err_t rtcStatus = ESP_ERR_INVALID_STATE;
 bool rtcSetPending{}, rtcWriting{};
 uint64_t rtcTicket{}, rtcCompleted{}, rtcAt{};
 esp_err_t rtcWriteStatus = ESP_ERR_INVALID_STATE;
-int batteryMv{};
-bool batteryMeasured{};
-esp_err_t batteryStatus = ESP_ERR_INVALID_STATE;
-uint64_t batteryNext{}, batteryAt{}, rtcNext{};
+uint64_t rtcNext{};
+#if FLINT_BATTERY_ENABLED
+flint::hardware::BatteryPolicy batteryPolicy(flint::board::BackgroundLowVoltageMv);
+uint64_t batteryNext{};
+#endif
 struct WorkerMetrics {
     uint64_t loops{}, timedWakes{}, notifications{}, missedDeadlines{}, maxWakeDelayMs{},
         maxCycleUs{}, maxGapMs{}, coalesced{}, adcReads{}, adcErrors{}, maxAdcUs{}, i2cTransfers{},
@@ -307,13 +310,13 @@ void workerRun(void *) {
         next = touchWorkerNextWake();
 #endif
         // Only system RTC/ADC initialize at boot. Public sensors allocate/probe on demand.
-        if (initStage < 2) {
+        if (initStage < 1 + FLINT_BATTERY_ENABLED) {
             if (initStage++ == 0) {
 #if FLINT_HAS_RTC
                 report("rtc", rtc.begin(deviceI2cBus(), FLINT_RTC_ADDRESS));
 #endif
             } else {
-#if FLINT_HAS_BATTERY
+#if FLINT_BATTERY_ENABLED
                 report("battery",
                     battery.begin(FLINT_BATTERY_ADC, FLINT_BATTERY_DIVIDER_NUMERATOR,
                         FLINT_BATTERY_DIVIDER_DENOMINATOR));
@@ -357,24 +360,22 @@ void workerRun(void *) {
             coreWake(CoreWakeWork);
         next = std::min(next, rtcNext);
 #endif
-#if FLINT_HAS_BATTERY
+#if FLINT_BATTERY_ENABLED
         if (at >= batteryNext) {
             int value{};
             serviceTouch();
             const auto adcStart = uint64_t(esp_timer_get_time());
             const auto error = battery.millivolts(value);
             ++workerMetrics.adcReads;
-            workerMetrics.adcErrors += error != ESP_OK;
+            workerMetrics.adcErrors += error != ESP_OK || value <= 0;
             workerMetrics.maxAdcUs =
                 std::max(workerMetrics.maxAdcUs, uint64_t(esp_timer_get_time()) - adcStart);
+            const auto sampledAt = now();
             portENTER_CRITICAL(&mailboxLock);
-            if (error == ESP_OK) {
-                batteryMv = value;
-                batteryAt = now();
-                batteryMeasured = true;
-            }
-            batteryStatus = error;
+            const bool changed = batteryPolicy.publish(error == ESP_OK, value, sampledAt);
             portEXIT_CRITICAL(&mailboxLock);
+            if (FLINT_HAS_BACKGROUND && changed)
+                coreWake(CoreWakeWork);
             batteryNext = at + 30000;
         }
         next = std::min(next, batteryNext);
@@ -653,7 +654,7 @@ void deviceHardwareBegin() {
 #if FLINT_HAS_BACKLIGHT
     report("backlight", backlight.begin(FLINT_BACKLIGHT_OUTPUT));
 #endif
-#if FLINT_HAS_I2C || FLINT_HAS_BATTERY
+#if FLINT_HAS_I2C || FLINT_BATTERY_ENABLED
     {
         if (xTaskCreate(workerRun, "hardware", 4096, nullptr, 6, &worker) != pdPASS) {
             worker = nullptr;
@@ -663,7 +664,7 @@ void deviceHardwareBegin() {
 #endif
 }
 void deviceHardwareWakeFromIsr() {
-#if FLINT_HAS_I2C || FLINT_HAS_BATTERY
+#if FLINT_HAS_I2C || FLINT_BATTERY_ENABLED
     touchIrqPending.store(true, std::memory_order_relaxed);
     BaseType_t higherPriorityWoken = pdFALSE;
     if (worker)
@@ -673,7 +674,7 @@ void deviceHardwareWakeFromIsr() {
 #endif
 }
 void deviceHardwareDiagnostics(flint::Values &values) {
-#if FLINT_HAS_I2C || FLINT_HAS_BATTERY
+#if FLINT_HAS_I2C || FLINT_BATTERY_ENABLED
     values["hardware_worker_ready"] = worker ? "1" : "0";
     portENTER_CRITICAL(&mailboxLock);
     const auto metrics = metricsCache;
@@ -700,36 +701,26 @@ void deviceHardwareDiagnostics(flint::Values &values) {
     // Public diagnostics deliberately contain no permission-controlled sensor readings.
 }
 flint::Error devicePowerStatus(std::string_view key, flint::AppReply &reply) {
-#if FLINT_HAS_BATTERY
+#if FLINT_BATTERY_ENABLED
     portENTER_CRITICAL(&mailboxLock);
-    const auto error = batteryStatus;
-    const auto mv = batteryMv;
-    const auto measuredAt = batteryAt;
-    const auto measured = batteryMeasured;
+    const auto snapshot = batteryPolicy;
     portEXIT_CRITICAL(&mailboxLock);
-    const auto age = now() - measuredAt;
-    if (key == "status")
-        return reply.assign(error != ESP_OK ? "failed" : age > 90000 ? "stale" : "valid");
-    if (key == "age_ms") {
-        if (!measured)
-            return flint::Error::source_unavailable;
-        reply.number = age;
-    } else if (key == "measured_at_ms") {
-        if (!measured)
-            return flint::Error::source_unavailable;
-        reply.number = measuredAt;
-    } else if (key == "voltage_mv") {
-        if (error != ESP_OK || age > 90000)
-            return flint::Error::source_unavailable;
-        reply.number = mv;
-    } else
-        return flint::Error::not_supported;
-    reply.numeric = true;
-    return flint::Error::ok;
+    return snapshot.read(key, now(), reply);
 #else
     (void)key;
     (void)reply;
     return flint::Error::not_supported;
+#endif
+}
+bool deviceBackgroundLowEnergy() {
+#if FLINT_BATTERY_ENABLED
+    const auto at = now();
+    portENTER_CRITICAL(&mailboxLock);
+    const bool low = batteryPolicy.lowEnergy(at);
+    portEXIT_CRITICAL(&mailboxLock);
+    return low;
+#else
+    return false;
 #endif
 }
 esp_err_t deviceBacklight(unsigned percent) {

@@ -9,6 +9,7 @@ flint::sensors::Backend *deviceSensorBackend();
 void deviceHardwareWakeFromIsr();
 void deviceHardwareDiagnostics(flint::Values &values);
 flint::Error devicePowerStatus(std::string_view key, flint::AppReply &reply);
+bool deviceBackgroundLowEnergy();
 esp_err_t deviceBacklight(unsigned percent);
 esp_err_t deviceTone(unsigned frequency, unsigned durationMs);
 esp_err_t deviceSetMuted(bool muted);

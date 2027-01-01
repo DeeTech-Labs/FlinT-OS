@@ -45,7 +45,7 @@ python tools/select_device.py --device flint_spark --build-dir build/spark --sdk
 
 ## Аппаратная конфигурация Spark
 
-Профиль `flint_spark` рассчитан на **ESP32-S3** с дисплеем ST7789V2 240×280 и интерфейсом 280×240. Включены сенсорный ввод, подсветка, IMU, RTC, измерение напряжения аккумулятора, зуммер и управление питанием и кнопками. Память — 16 МиБ Flash QIO и 8 МиБ Octal PSRAM на 80 МГц. Для подключения обновите Flare до сборки с поддержкой `flint_spark`. [Распиновка](docs/ru/hardware/spark.md) · [Карта Flash и миграция](docs/ru/development/configuration.md).
+Профиль `flint_spark` рассчитан на **ESP32-S3** с дисплеем ST7789V2 240×280 и интерфейсом 280×240. Включены сенсорный ввод, подсветка, IMU, RTC, зуммер и управление питанием и кнопками. Измерение напряжения аккумулятора по умолчанию выключено. Память — 16 МиБ Flash QIO и 8 МиБ Octal PSRAM на 80 МГц. Для подключения обновите Flare до сборки с поддержкой `flint_spark`. [Распиновка](docs/ru/hardware/spark.md) · [Карта Flash и миграция](docs/ru/development/configuration.md).
 
 ## Структура и проверка
 

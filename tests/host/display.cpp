@@ -775,7 +775,8 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         const auto tap = [&](int16_t x, int16_t y) {
             for (auto kind : {InputKind::touch_down, InputKind::touch_up}) {
-                CHECK(core.postInput({kind, 0, core.runtime().generation(), x, y, 0, now}) == Error::ok);
+                CHECK(core.postInput({kind, 0, core.runtime().generation(), x, y, 0, now}) ==
+                    Error::ok);
                 core.tick();
                 CHECK(core.lastLogicError() == Error::ok);
             }
@@ -905,6 +906,35 @@ void settingsTests(const char *temp, const char *factory) {
         const bool eventDirty = core.tick();
         CHECK(core.now() == eventEpoch && !core.alarmRinging());
         CHECK(!idle.render(eventDirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.visible() && !s.light && s.pixelWrites == 0);
+
+        // Reopening Apps must keep the last four factory entries, even when the
+        // launcher is prepared while the clock owns a sleeping Spark display.
+        CHECK(core.launch("system.launcher", "main") == Error::ok);
+        core.tick();
+        CHECK(core.postInput({InputKind::rotate, rows, core.runtime().generation()}) == Error::ok);
+        core.tick();
+        const auto checkLastPage = [&] {
+            CHECK(core.scene(scene) == Error::ok);
+            int32_t row = rows - 4;
+            for (unsigned i = 0; i < scene.count; ++i) {
+                const auto &op = scene.ops[i];
+                if (op.kind == FlintRender::CatalogIcon) {
+                    ++row;
+                    CHECK(op.extra == unsigned(row));
+                }
+            }
+            CHECK(row == rows);
+        };
+        checkLastPage();
+        set("reduce_motion", "0");
+        CHECK(core.launch("system.clock", "main") == Error::ok);
+        core.tick();
+        CHECK(core.scene(scene) == Error::ok);
+        CHECK(core.prewarmLauncherPreview());
+        CHECK(core.launch("system.launcher", "main") == Error::ok);
+        core.tick();
+        checkLastPage();
         CHECK(!idle.visible() && !s.light && s.pixelWrites == 0);
 #endif
     }

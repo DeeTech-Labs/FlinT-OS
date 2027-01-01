@@ -8,15 +8,12 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 ## [Unreleased]
 
-### Fixed
-- Correct the device guide to show how to turn Bluetooth back on in Spark Settings or through Flare over USB. Match the service, clock and recovery instructions to the controls in both languages.
-
 ### Added
 - Open Events on Spark to save up to 16 local entries, with up to three per date. Entries survive a restart and have no alerts or external synchronization.
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
-- Pin IgniteSDK `a453e55` for the 14-package Spark factory image, including `system.calendar`. Classic and Orbit show the current time in the watch face preview. Spark indexes all 14 packages when preparing the launcher and looking up services. Update the firmware and `factory.bin` together. The partition layout is unchanged.
+- Pin IgniteSDK `c9ff0ab` for the 14-package Spark factory image, including `system.calendar`. Classic and Orbit preview the captured local time and UTC offset together. Apps uses less Lua memory on startup and restores the last four visible rows until a catalog change or restart. A failed removal keeps the selected roles, permissions and autostart settings if the package remains installed. Update the firmware and `factory.bin` together. The partition layout is unchanged.
 - Use IgniteSDK `205a991` for Countdown and preserve the first touch if the watch face chooser is replaced before the next frame. Update the firmware and factory image together.
 - Integrate the full-screen app list, Watch faces chooser, quick settings and alarms with IgniteSDK `4a051c3`. Rebuild the application and factory image together. A muted alarm still wakes the display. Read reduced motion from Core and use event-driven RTC recovery on Spark.
 - Pin IgniteSDK `9f604a7` for the screen timeout setting in Settings and the authenticated Companion API. The default is 15 seconds.
@@ -77,6 +74,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Correct the device guide to show how to turn Bluetooth back on in Spark Settings or through Flare over USB. Match the service, clock and recovery instructions to the controls in both languages.
 - Deliver the matching PWR or BOOT release when Spark recovers from a backlight failure during a press. A press that only wakes the screen still sends no button events to the app.
 - Verify recovery to the selected clock and component in the USB Lua smoke test, including watch faces that keep their own Lua VM. The test also checks that the saved clock and the original foreground app are preserved.
 - Require `logic_count` to increase across at least two active samples in the [USB installation check](docs/en/development/testing.md). Dispatches before the commit and replies after its acknowledgment can no longer produce a false pass.

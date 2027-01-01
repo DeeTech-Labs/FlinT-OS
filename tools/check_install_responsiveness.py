@@ -15,7 +15,74 @@ import sys
 import tempfile
 import time
 import zlib
+from itertools import pairwise
 from pathlib import Path
+
+
+def monitor_commit(send, frames, methods, active_logic_count, result):
+    """Measure replies up to the commit acknowledgment and drain outstanding probes."""
+    commit = send('install_commit')
+    info_id = send('info')
+    diagnostics_id = None
+    deadline = time.monotonic() + 45
+    t = time.monotonic()
+    committed = False
+    logic_counts = []
+    info_sent = t
+    latencies = []
+    while time.monotonic() < deadline and not committed:
+        for reply, method, ident, payload in frames():
+            if not reply:
+                continue
+            assert payload[:2] == b'\x00\x00', (method, int.from_bytes(payload[:2], 'little'))
+            if ident == commit:
+                assert method == methods['install_commit']
+                committed = True
+            elif ident == info_id:
+                assert method == methods['info']
+                if not committed:
+                    latencies.append(time.monotonic() - info_sent)
+                info_id = None
+                if not diagnostics_id and not committed:
+                    diagnostics_id = send('diagnostics')
+            elif ident == diagnostics_id:
+                assert method == methods['diagnostics']
+                # The same read can contain replies after install_commit.
+                sample = None if committed else active_logic_count(payload[2:])
+                if sample is not None:
+                    logic_counts.append(sample)
+                diagnostics_id = None
+        if not committed and info_id is None:
+            info_sent = time.monotonic()
+            info_id = send('info')
+    result['commit_seconds'] = time.monotonic() - t
+    result['info_during_commit'] = len(latencies)
+    result['max_info_latency_seconds'] = max(latencies, default=None)
+    result['info_latency_seconds'] = latencies
+    result['logic_counts_during_commit'] = logic_counts
+    result['lua_advanced_during_commit'] = False
+    if not committed:
+        raise RuntimeError('Timed out waiting for install_commit')
+    settle = time.monotonic() + 2
+    while (info_id or diagnostics_id) and time.monotonic() < settle:
+        for reply, method, ident, payload in frames():
+            if ident == info_id:
+                info_id = None
+            if ident == diagnostics_id:
+                diagnostics_id = None
+    assert not info_id and not diagnostics_id
+    # A pre-commit dispatch may already be reflected in the first active sample.
+    # Compare only ordered samples from the active operation itself.
+    if len(logic_counts) < 2:
+        raise RuntimeError(
+            f'Inconclusive: need at least two active logic_count samples, got {len(logic_counts)}')
+    if any(current < previous for previous, current in pairwise(logic_counts)):
+        raise RuntimeError('Inconclusive: logic_count decreased during active install_commit')
+    if logic_counts[-1] == logic_counts[0]:
+        raise RuntimeError('No logic_count increase observed during active install_commit')
+    result['lua_advanced_during_commit'] = True
+    assert latencies, 'No info reply during install_commit'
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -194,58 +261,8 @@ def main():
         result['resume_full_upload'] = True
         # The scene here belongs to Operations. Sample actual foreground Lua
         # dispatches, bounded to replies received during an active commit.
-        start_count = c.diagnostics()['logic_count']
-        commit = send('install_commit')
-        info_id = send('info')
-        diagnostics_id = None
-        deadline = time.monotonic() + 45
-        t = time.monotonic()
-        committed = False
-        info_count = 0
-        logic_counts = []
-        events = 0
-        info_sent = t
-        latencies = []
-        while time.monotonic() < deadline and (not committed):
-            for reply, method, ident, payload in frames():
-                if not reply:
-                    events += 1
-                    continue
-                assert payload[:2] == b'\x00\x00', (method, int.from_bytes(payload[:2], 'little'))
-                if ident == commit:
-                    assert method == METHODS['install_commit']
-                    committed = True
-                elif ident == info_id:
-                    latencies.append(time.monotonic() - info_sent)
-                    info_count += 1
-                    info_id = None
-                    if not diagnostics_id and not committed:
-                        diagnostics_id = send('diagnostics')
-                elif ident == diagnostics_id:
-                    sample = active_logic_count(payload[2:])
-                    if sample is not None:
-                        logic_counts.append(sample)
-                    diagnostics_id = None
-            if not committed and info_id is None:
-                info_sent = time.monotonic()
-                info_id = send('info')
-        assert committed and info_count > 0 and logic_counts
-        result['commit_seconds'] = time.monotonic() - t
-        result['info_during_commit'] = info_count
-        result['max_info_latency_seconds'] = max(latencies)
-        result['info_latency_seconds'] = latencies
-        result['logic_count_before_commit'] = start_count
-        result['logic_counts_during_commit'] = logic_counts
-        result['lua_advanced_during_commit'] = max(logic_counts) > start_count
-        assert result['lua_advanced_during_commit']
-        settle = time.monotonic() + 2
-        while (info_id or diagnostics_id) and time.monotonic() < settle:
-            for reply, method, ident, payload in frames():
-                if ident == info_id:
-                    info_id = None
-                if ident == diagnostics_id:
-                    diagnostics_id = None
-        assert not info_id and not diagnostics_id
+        result['logic_count_before_commit'] = c.diagnostics()['logic_count']
+        monitor_commit(send, frames, METHODS, active_logic_count, result)
         result['after'] = c.diagnostics()
         result['after_info'] = c.info()
         result['counter_after'] = count()
@@ -258,6 +275,7 @@ def main():
         result['passed'] = True
         save()
     except Exception as e:
+        result['passed'] = False
         result['error'] = repr(e)
         save()
         print('FAILED', repr(e))

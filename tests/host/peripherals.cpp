@@ -171,32 +171,109 @@ int main() {
         std::tm requested{};
         CHECK(rtcFromEpoch(1709251199, requested));
         const auto baseline = deviceI2cMetrics().transfers;
-        const auto timer = [&]() { return uint64_t(100) + fakeUs / 1000; };
-        const auto cycle = serviceRtc(rtc, 100, 500, &requested, timer);
+        RtcSchedule schedule{500};
+        uint64_t at = 100;
+        const auto poll = [&](const std::tm *sync = nullptr) {
+            return serviceRtc(
+                rtc, at, schedule, sync, [&] { return at; }, [&] { return rtc.begin(bus); });
+        };
+        const auto cycle = poll(&requested);
         const auto transactions = deviceI2cMetrics().transfers - baseline;
         std::printf("RTC I2C transactions on verified write: %u\n", unsigned(transactions));
         CHECK(transactions == 6);
         CHECK(cycle.read && cycle.readStatus == ESP_OK && cycle.writeStatus == ESP_OK);
-        CHECK(rtcToEpoch(cycle.sample) == 1709251199 && cycle.sampledAt == timer());
-        CHECK(cycle.next == cycle.sampledAt + 30000);
+        CHECK(cycle.epoch == 1709251199 && cycle.sampledAt == at);
+        CHECK(schedule.next == cycle.sampledAt + 30000);
         const auto afterWrite = deviceI2cMetrics().transfers;
-        const auto idle = serviceRtc(rtc, cycle.next - 1, cycle.next, nullptr, timer);
-        CHECK(!idle.read && idle.next == cycle.next && deviceI2cMetrics().transfers == afterWrite);
-        const auto periodic = serviceRtc(rtc, cycle.next, cycle.next, nullptr, timer);
+        at = schedule.next - 1;
+        CHECK(!poll().read && deviceI2cMetrics().transfers == afterWrite);
+        at = schedule.next;
+        const auto periodic = poll();
         CHECK(periodic.read && periodic.readStatus == ESP_OK &&
             deviceI2cMetrics().transfers == afterWrite + 2);
 
         failRegister = 4;
-        const auto failed = serviceRtc(rtc, 123, cycle.next, &requested, timer);
+        const auto failed = poll(&requested);
         CHECK(failed.read && failed.writeStatus == ESP_ERR_TIMEOUT &&
-            failed.readStatus == ESP_ERR_INVALID_STATE && failed.next == 30123);
+            failed.readStatus == ESP_ERR_INVALID_STATE && schedule.next == at + 100);
         failRegister = -1;
-        const auto recovery = serviceRtc(rtc, 124, failed.next, &requested, timer);
+        const auto recovery = poll(&requested);
         CHECK(recovery.read && recovery.writeStatus == ESP_OK && recovery.readStatus == ESP_OK);
         failNextReadRegister = 4;
-        const auto unverified = serviceRtc(rtc, 125, recovery.next, &requested, timer);
+        const auto unverified = poll(&requested);
         CHECK(unverified.read && unverified.writeStatus == ESP_ERR_TIMEOUT &&
-            unverified.readStatus == ESP_OK && rtcToEpoch(unverified.sample) == 1709251199);
+            unverified.readStatus == ESP_OK && unverified.epoch == 1709251199);
+    }
+    {
+        using namespace flint::hardware;
+        Pcf85063 rtc;
+        std::copy(date.begin(), date.end(), clock.begin() + 4);
+        RtcSchedule schedule;
+        RtcCache cache;
+        uint64_t at = 0, epoch{};
+        const auto poll = [&](const std::tm *sync = nullptr) {
+            return serviceRtc(
+                rtc, at, schedule, sync, [&] { return at; }, [&] { return rtc.begin(bus); });
+        };
+        const auto reject = [&](esp_err_t error, unsigned delay) {
+            const auto cycle = poll();
+            CHECK(cycle.read && cycle.readStatus == error && !cycle.epoch);
+            CHECK(!cache.publish(cycle, false) && !cache.read(at, epoch));
+            CHECK(schedule.next == at + delay);
+            const auto transfers = deviceI2cMetrics().transfers;
+            at = schedule.next - 1;
+            CHECK(!poll().read && deviceI2cMetrics().transfers == transfers);
+            ++at;
+        };
+
+        // Startup can finish after Core has already checked an empty mailbox.
+        CHECK(!cache.read(at, epoch));
+        failNextReadRegister = 0;
+        reject(ESP_ERR_TIMEOUT, 100);
+        CHECK(!rtc.ready());
+        clock[4] |= 0x80;
+        reject(ESP_ERR_INVALID_RESPONSE, 500);
+        CHECK(rtc.ready());
+        clock[4] &= 0x7f;
+        clock[5] = 0x6a;
+        reject(ESP_ERR_INVALID_RESPONSE, 2000);
+        clock[5] = 0x59;
+        clock[10] = 0x00; // Valid 2000-02-29, outside the trusted boot range.
+        reject(ESP_ERR_INVALID_RESPONSE, 30000);
+        reject(ESP_ERR_INVALID_RESPONSE, 30000);
+        clock[10] = 0x24;
+        const auto first = poll();
+        CHECK(!cache.read(at, epoch));
+        CHECK(cache.publish(first, false) && schedule.next == at + 30000);
+        CHECK(cache.read(at + 1200, epoch) && epoch == 1709251200);
+        CHECK(!cache.read(at - 1, epoch));
+        at = schedule.next;
+        CHECK(!cache.publish(poll(), false)); // Healthy periodic reads never wake Core.
+        at = schedule.next;
+        failNextReadRegister = 4;
+        reject(ESP_ERR_TIMEOUT, 100);
+        CHECK(cache.publish(poll(), false) && cache.read(at, epoch));
+
+        // A time_set arriving mid-read supersedes the old result, even before its deadline.
+        at = schedule.next;
+        const auto previous = poll();
+        CHECK(cache.beginWrite() && !cache.beginWrite());
+        CHECK(!cache.publish(previous, false) && !cache.read(at, epoch));
+        std::tm requested{};
+        CHECK(rtcFromEpoch(1800000000, requested));
+        const auto sync = poll(&requested);
+        CHECK(cache.publish(sync, true) && cache.read(at, epoch) && epoch == 1800000000);
+        CHECK(schedule.next == at + 30000);
+        CHECK(cache.beginWrite() && !cache.read(at, epoch));
+        failNextReadRegister = 0; // Failed write followed by an independent old-clock read.
+        CHECK(rtcFromEpoch(1800000100, requested));
+        const auto failed = poll(&requested);
+        CHECK(failed.writeStatus == ESP_ERR_TIMEOUT && failed.epoch == 1800000000);
+        CHECK(cache.publish(failed, true) && !cache.read(at, epoch));
+        at = schedule.next;
+        CHECK(!cache.publish(poll(), false) && !cache.read(at, epoch));
+        CHECK(cache.beginWrite() && cache.publish(poll(&requested), true));
+        CHECK(cache.read(at, epoch) && epoch == 1800000100);
     }
     std::puts("RTC integrity, failed writes, IMU locking/raw data, shared I2C and RAII: passed");
 }

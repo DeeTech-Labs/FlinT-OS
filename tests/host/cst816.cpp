@@ -23,7 +23,7 @@ int operation{}, failAt{}, buses{}, devices{}, handlers{}, wakes{};
 uint8_t chip = 0xb5;
 std::array<uint8_t, 5> contact{};
 unsigned reports{}, notifications{};
-bool irqPending{}, irqDuringRead{}, drainDuringRead{};
+bool irqPending{}, irqDuringRead{}, drainDuringRead{}, blankDuringRead{};
 bool queueFull{}, busAvailable{true};
 uint64_t generation{};
 uint64_t launcherPrevious{}, launcherAt{};
@@ -88,6 +88,11 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t, const uint8_t *da
             irqDuringRead = false;
             irq(irqContext);
         }
+        if (blankDuringRead) {
+            blankDuringRead = false;
+            touchSetScreenActive(false);
+            touchSetScreenActive(true);
+        }
         if (drainDuringRead) {
             drainDuringRead = false;
             // Simulate the Core task running while the hardware worker waits on I2C.
@@ -139,6 +144,9 @@ i2c_master_bus_handle_t deviceI2cBus() {
 }
 void deviceHardwareWakeFromIsr() {
     ++notifications;
+    irqPending = true;
+}
+void deviceRequestTouchProbe() {
     irqPending = true;
 }
 void coreWake(uint32_t) {}
@@ -326,6 +334,56 @@ static void checkLauncherTouch(Reports &report) {
     launcherPrevious = 0;
 }
 
+static void checkBlanking(Reports &report) {
+    using flint::InputKind;
+    events.clear();
+    report(down);
+    report(idle); // Both queued before the display went dark.
+    touchSetScreenActive(false);
+    touchMaintain();
+    CHECK(events.empty());
+    const auto before = reports, notified = notifications;
+    for (int i = 0; i < 20; ++i) {
+        irq(irqContext);
+        serviceTouch(report.at);
+        report.at += 16;
+    }
+    CHECK(reports == before && notifications == notified && touchWorkerNextWake() == UINT64_MAX);
+    touchSetScreenActive(true);
+    CHECK(irqPending);
+    report(down);
+    report(moved);
+    report(idle);
+    touchMaintain();
+    CHECK(events.empty() && !touchBusy());
+    report(down);
+    touchMaintain();
+    CHECK(events.size() == 1 && events.back().kind == InputKind::touch_down);
+    touchSetScreenActive(false);
+    CHECK(events.size() == 2 && events.back().kind == InputKind::touch_cancel);
+    serviceTouch(report.at);
+    report.at += 16;
+    CHECK(touchWorkerNextWake() == UINT64_MAX);
+    touchSetScreenActive(true);
+    report(idle);
+    touchMaintain();
+    CHECK(!touchBusy() && events.size() == 2);
+
+    // An old no-contact I2C result must not clear suppression after a wake.
+    blankDuringRead = true;
+    report(idle);
+    CHECK(irqPending);
+    report(down);
+    report(idle);
+    touchMaintain();
+    CHECK(events.size() == 2);
+    report(down);
+    report(idle);
+    touchMaintain();
+    CHECK(events.size() == 4 && events[2].kind == InputKind::touch_down &&
+        events[3].kind == InputKind::touch_up);
+}
+
 static void startRetry(uint64_t at) {
     CHECK(!touchReady() && touchWorkerNextWake() == at);
     CHECK(!handlers && !devices && !buses);
@@ -477,6 +535,7 @@ static void checkFirstGesture() {
     queueFull = false;
     touchMaintain();
     CHECK(!touchBusy() && events.back().kind == InputKind::touch_cancel);
+    checkBlanking(report);
     checkIrqRate(report.at + 500);
     checkRecovery({report.at + 1000});
 }

@@ -1,8 +1,10 @@
 #include "display/display.h"
 #include "board/device_config.h"
+#include "display/idle.h"
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
+#include "hardware/button_state.h"
 #include "hardware/peripherals.h"
 #include "modules/st7789/st7789.h"
 #include <array>
@@ -27,6 +29,7 @@ struct Transfer {
 struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
     bool failBacklight{};
+    unsigned light{};
     int backlightCalls{}, backlightAtTransfer{};
     int failTransfer{}, attempts{}, allocations{}, failAllocationAt{}, frees{}, busFrees{},
         deviceRemovals{};
@@ -85,6 +88,7 @@ void driverTests() {
         CHECK(commandData(0x2a).bytes == (std::vector<uint8_t>{0, 20, 1, 43}));
         CHECK(commandData(0x2b).bytes == (std::vector<uint8_t>{0, 0, 0, 239}));
         CHECK(panel.displayOn() == ESP_ERR_INVALID_STATE);
+        CHECK(panel.displayOff() == ESP_ERR_INVALID_STATE);
         CHECK(panel.setWindow(279, 239, 1, 1) == ESP_OK);
         alignas(4) const uint16_t pixel[]{FlintRender::swap(0xf800)};
         CHECK(panel.writePixels(pixel) == ESP_OK);
@@ -345,6 +349,166 @@ void commitTests(flint::Core &core, FlintRender::Canvas &canvas,
     changed = menu;
     changed.ops[3].kind = ResourceImage;
     commit(preview(changed), changed, full);
+}
+
+void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
+    const std::array<uint16_t, 280 * 240> &expected) {
+    using namespace flint;
+    auto &s = fake();
+    displayBegin();
+    const auto allocations = s.allocations;
+    FlintRender::Scene scene;
+    FlintRender::rect(scene, 0, 0, 280, 240, 0x0842);
+    FlintRender::rect(scene, 31, 51, 91, 32, 0xf800);
+    displayScene(core, scene);
+    clearTransfers();
+    firmware::DisplayIdle idle;
+    CHECK(!idle.render(false, 0, 5, false, false, false));
+    CHECK(!idle.render(false, 10000, 5, false, false, false));
+    CHECK(idle.visible() && idle.nextWake() == UINT64_MAX && s.light == 100);
+    CHECK(!idle.render(false, 10000, 15, true, false, false));
+    CHECK(idle.nextWake() == 23000);
+    CHECK(!idle.render(false, 12999, 5, true, false, false));
+    CHECK(idle.nextWake() == 13000 && s.light == 100);
+    CHECK(!idle.render(false, 13000, 5, true, false, false));
+    CHECK(idle.nextWake() == 15000 && s.light == 10);
+    CHECK(displayBrightness(20) == Error::ok && s.light == 5);
+    CHECK(idle.accepts({InputKind::touch_down}));
+    CHECK(!idle.render(false, 14000, 5, true, false, false));
+    CHECK(s.light == 20 && idle.nextWake() == 17000);
+    CHECK(!idle.render(false, 20000, 5, true, true, false)); // Stationary finger.
+    CHECK(s.light == 20 && idle.nextWake() == 23000);
+    CHECK(!idle.render(false, 23000, 5, true, false, false));
+    CHECK(!idle.render(false, 25000, 5, true, false, false));
+    CHECK(!idle.visible() && idle.nextWake() == UINT64_MAX && s.light == 0);
+    CHECK(s.backlightAtTransfer == 0 && s.transfers.size() == 1 && hasCommand(0x28));
+    const auto calls = s.backlightCalls;
+    clearTransfers();
+    CHECK(displayBrightness(73) == Error::ok && s.backlightCalls == calls);
+    CHECK(!idle.accepts({InputKind::press, 2}) && !idle.accepts({InputKind::touch_down}));
+    CHECK(!idle.render(true, 60000, 5, true, false, false));
+    CHECK(s.transfers.empty() && s.light == 0);
+
+    struct Buttons {
+        firmware::DisplayIdle &idle;
+        std::vector<InputKind> events;
+    } buttons{idle, {}};
+    hardware::ButtonState power;
+    const auto sample = [&](bool down, uint64_t at) {
+        power.maintain(
+            down, 1, 11, at,
+            [](void *ctx, InputEvent event) {
+                auto &b = *static_cast<Buttons *>(ctx);
+                if (!b.idle.accepts(event))
+                    return Error::cancelled;
+                b.events.push_back(event.kind);
+                return Error::ok;
+            },
+            &buttons);
+    };
+    power.edge(60000);
+    sample(true, 60029);
+    CHECK(!idle.render(true, 60029, 5, true, true, false));
+    sample(true, 60030);
+    CHECK(idle.render(false, 60030, 5, true, true, false));
+    CHECK(!idle.visible() && s.light == 0);
+    scene.ops[1].color = 0x07e0;
+    core.paint(scene, canvas);
+    displayScene(core, scene);
+    idle.presented(60080);
+    CHECK(s.gram == expected && s.pixelBytes == 280 * 240 * 2 && s.pixelWrites == 40);
+    CHECK(s.transfers.back().bytes == std::vector<uint8_t>{0x29});
+    CHECK(s.backlightAtTransfer == s.attempts && s.light == 73 && idle.visible());
+    sample(true, 62000);
+    power.edge(62010);
+    sample(false, 62040);
+    CHECK(buttons.events.empty() && !power.busy());
+    power.edge(62100);
+    sample(true, 62130);
+    sample(true, 63130);
+    power.edge(63150);
+    sample(false, 63180);
+    CHECK(buttons.events == (std::vector{InputKind::press, InputKind::hold, InputKind::release}));
+
+    // Pairing wakes a clean scene and inhibits idle, even if the prompt lasts longer than T.
+    CHECK(!idle.render(false, 63200, 5, true, false, false));
+    CHECK(!idle.render(false, 68200, 5, true, false, false));
+    clearTransfers();
+    CHECK(idle.render(false, 68201, 5, true, false, true));
+    displayScene(core, scene);
+    idle.presented(68250);
+    CHECK(s.pixelWrites == 40 && s.light == 73 && idle.visible());
+    CHECK(!idle.render(false, 78250, 5, true, false, true));
+    CHECK(idle.nextWake() == UINT64_MAX && s.light == 73);
+    CHECK(!idle.render(false, 88250, 5, true, false, false));
+    CHECK(idle.nextWake() == 91250);
+
+    // A failed stop or DISPOFF restores a complete, illuminated scene immediately.
+    for (bool pwm : {true, false}) {
+        clearTransfers();
+        s.failBacklight = pwm;
+        s.failTransfer = pwm ? 0 : 1;
+        const auto failedAt = idle.nextWake() + 2000;
+        CHECK(idle.render(false, failedAt, 5, true, false, false));
+        CHECK(!hasCommand(0x28));
+        s.failTransfer = 0;
+        s.failBacklight = false;
+        displayScene(core, scene);
+        idle.presented(failedAt + 1);
+        CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40 && s.gram == expected);
+        CHECK(!idle.render(false, failedAt + 1, 5, true, false, false));
+    }
+
+    // Exhaust bounded DISPON retries. Further dirty frames cannot spin or flash stale pixels.
+    CHECK(!idle.render(false, 104000, 5, true, false, false));
+    CHECK(!idle.accepts({InputKind::press, 1}));
+    uint64_t now = 104100;
+    for (unsigned delay : {100, 500, 2000, 0}) {
+        CHECK(idle.render(false, now, 5, true, false, false));
+        clearTransfers();
+        s.failTransfer = 46;
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(!idle.visible() && !s.light && s.pixelWrites == 40);
+        CHECK(idle.nextWake() == (delay ? now + delay : UINT64_MAX));
+        CHECK(!idle.render(true, now + 99, 5, true, false, false));
+        now += delay ? delay : 100;
+    }
+    clearTransfers();
+    s.failTransfer = 0;
+    CHECK(!idle.accepts({InputKind::press, 1}));
+    CHECK(idle.render(false, ++now, 5, true, false, false));
+    s.failBacklight = true;
+    displayScene(core, scene);
+    idle.presented(now);
+    CHECK(!idle.visible() && !s.light && idle.nextWake() == now + 100);
+    s.failBacklight = false;
+    clearTransfers();
+    now += 100;
+    CHECK(idle.render(false, now, 5, true, false, false));
+    displayScene(core, scene);
+    idle.presented(now);
+    CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40);
+    displayRecovery("Test recovery");
+    CHECK(!idle.render(false, now + 10000, 5, true, false, false));
+    CHECK(displayInRecovery() && idle.visible() && idle.nextWake() == UINT64_MAX);
+    now += 11000;
+    CHECK(idle.render(true, now, 5, true, false, false));
+    displayScene(core, scene);
+    idle.presented(now);
+    CHECK(!displayInRecovery() && idle.nextWake() == now);
+    CHECK(!idle.render(false, now, 5, true, false, false));
+    CHECK(idle.nextWake() == now + 3000);
+    // A failed brightness callback can occur with no pending scene invalidation.
+    s.failBacklight = true;
+    CHECK(displayBrightness(50) == Error::source_unavailable);
+    s.failBacklight = false;
+    CHECK(idle.render(false, now, 5, true, false, false));
+    clearTransfers();
+    displayScene(core, scene);
+    idle.presented(now);
+    CHECK(s.pixelWrites == 40 && s.light == 50 && idle.visible());
+    CHECK(s.allocations == allocations);
 }
 
 void displayTests() {
@@ -703,6 +867,10 @@ void displayTests() {
               << " with a single dirty rectangle\n";
     // The narrow edge between labels must not inherit the width of the previous label.
     CHECK(swipeBytes < fallbackBytes / 6);
+    s.noPsram = false;
+    idleTests(core, canvas, expected);
+    s.noPsram = true;
+    idleTests(core, canvas, expected);
 }
 } // namespace
 
@@ -791,11 +959,12 @@ esp_err_t gpio_set_level(gpio_num_t pin, uint32_t value) {
 }
 esp_err_t deviceBacklight(unsigned percent) {
     auto &s = fake();
-    CHECK(percent == 100);
+    CHECK(percent <= 100);
     ++s.backlightCalls;
     s.backlightAtTransfer = s.attempts;
     if (s.failBacklight)
         return ESP_FAIL;
+    s.light = percent;
     return ESP_OK;
 }
 void vTaskDelay(TickType_t ticks) {

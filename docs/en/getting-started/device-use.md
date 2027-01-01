@@ -7,32 +7,46 @@ Check board markings, memory and GPIO before flashing.
 Use an updated Flare build supporting `DeviceProfile="flint_spark"` to connect.
 Swipe left from anywhere on the default watch face, including the center, to open the app list.
 
-A compatible preflashed device needs no reflash for Ignite installation. Use data USB, select
-port then USB in Flare; wait for compatible handshake. Initial BLE pairing requires trusted
-USB confirmation. A contract mismatch needs coordinated firmware/factory/Flare/packages,
-not erased user data. Flare guide provides exact controls.
+You can install Ignite packages on a compatible preflashed device. Connect the watch with
+a USB data cable, open **Connection** in Flare, select the port and click **USB**.
+Wait for the watch details. For a contract mismatch, check the firmware, factory image,
+Flare and SDK versions. Keep your data. First-time BLE pairing requires confirmation
+over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
 Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](../../../platform/docs/en/SYSTEM-CALENDAR.md).
 
-Ignite Hub installs .ignit, confirms completion, launches selected components and selects
-clock/theme/language roles. Factory identities are protected. Review requested data before
-granting; declarations are requests. Revoke stops new readings/events, not already delivered
-or intentionally stored app values. UI and service start independently; closing UI/Flare does
-not stop device services. Diagnostics offers Start/Stop/Pause/Resume, execution revoke and
-separate autostart permission/preference. Autostart defaults off and needs both grants.
-Updates never grant new permissions automatically.
+In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
+file and wait for confirmation. On the package card, use **Open** followed by the component
+name. **Use as clock** is available for watch faces with the `clock` role. Select **Apply theme**
+or **Use language** for a theme or language. Factory packages are protected.
 
-Open Services in the app list to stop a service or revoke permission locally.
+Open **Permissions** to check the package and requested data before granting access.
+Revoking access stops new readings and events. The app keeps any data it already received and saved.
+
+Apps and background services start independently. Closing the app or Flare leaves the service
+running on the watch. In **Diagnostics → Background services**, click **Allow execution…**
+and confirm. Use **Start**, **Stop**, **Pause** and **Resume** to control the service.
+**Revoke execution** withdraws permission to start it.
+
+Automatic start is off by default. In addition to execution permission, click
+**Allow automatic start permission…**, confirm and turn on **Start this service automatically**.
+Package updates never grant new permissions automatically.
+
+On the watch, open **Apps → Services** and select a service. Tap **Stop** to stop it
+or **Revoke** to also withdraw permission to start it.
 If touch input is unavailable, use Flare over USB.
-Time sync/UTC offset require confirmed results; RTC failure can be partial Core/RTC success.
+In Flare, open **My watch → Watch settings → Time and time zone**. Set the UTC offset and
+click **Apply to watch** or turn on **Follow this computer’s time zone**. Click **Sync time**
+and wait for confirmation. Core may have accepted the time even if the RTC reports a failure.
 The profile configures manual brightness and buzzer mute. Without an external ambient
 light sensor, enabling automatic brightness returns `not_supported`.
 Battery voltage requires a connected battery and [monitoring enabled](../hardware/spark.md).
 Charge percentage, charging status and remaining time
-are unavailable. Explicit diagnostic leases end on panel close/disconnect and
-are separate from application grants.
+are unavailable. In **Diagnostics → Sensors**, select a source and click **Start diagnostics**.
+Access is time limited and ends when the panel closes or the watch disconnects.
+Application permissions are separate.
 
 ## Troubleshooting
 
@@ -43,12 +57,17 @@ Incompatible build: align contract revisions/factory/packages; never erase to by
 `permission_denied`: component declaration, confirmed grant, current package generation.
 pending/not_ready: wait for initialization/conversion deadline; zero is not an absent sample.
 Service start: execute grant, model support, energy policy, memory/fault reason; do not raise
-limits blindly. Faulted services require explicit restart after fixing the cause. Disabled BLE
-requires USB to enable again. UTC changes cannot repair monotonic deadlines.
+limits blindly. Faulted services require explicit restart after fixing the cause.
+UTC changes cannot repair monotonic deadlines.
+
+If Bluetooth is off, turn it back on in **Settings → Bluetooth** on Spark. To enable it
+from Flare, connect the watch over USB and open **My watch → Watch settings → Bluetooth availability**.
+Starting Companion does not enable the radio automatically.
 
 ## Recovery and firmware
 
-When connected: My watch → Watch settings → Restore factory components → confirm.
+When the watch is connected, open **My watch → Watch settings**, click
+**Restore factory components** and confirm.
 Core clears role selections and activates factory theme/locale/clock. This does not erase
 storage, reinstall factory.bin, repair a corrupted volume or stop all background services;
 stop services separately. If Core/factory/storage cannot start, this control may be unavailable.

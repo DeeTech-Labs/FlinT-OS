@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "st7789.h"
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cstring>
@@ -50,8 +51,8 @@ static_assert(FullRows > 0);
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
-bool recovery{}, dimmed{}, lightReady{};
-unsigned brightness = 100;
+bool recovery{}, lightReady{};
+unsigned brightness = 100, dimStep{};
 uint64_t frames{}, shiftedFrames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
 uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
 
@@ -339,10 +340,21 @@ bool check(esp_err_t error) {
     return false;
 }
 
-bool applyBrightness() {
+unsigned level(unsigned percent, unsigned step) {
+    // A quadratic ease-out with a nonzero final slope. Use the original request
+    // on every step so that rounding and skipped wakes cannot accumulate.
+    constexpr unsigned n = DisplayDimSteps, scale = 2 * n * n;
+    const auto target = std::clamp(percent / 4, 1u, 10u);
+    const auto progress = step * (3 * n - step);
+    return percent - ((percent - target) * progress + scale - 1) / scale;
+}
+
+bool applyBrightness(unsigned percent, unsigned step) {
+    const auto requested = level(percent, step);
+    if (lightReady && requested == level(brightness, dimStep))
+        return true;
 #if FLINT_HAS_BACKLIGHT
-    const auto level = dimmed ? std::clamp(brightness / 4, 1u, 10u) : brightness;
-    lightReady = check(deviceBacklight(level));
+    lightReady = check(deviceBacklight(requested));
 #else
     lightReady = true;
 #endif
@@ -352,10 +364,10 @@ bool applyBrightness() {
 // Only a complete background, scene or recovery frame can enable either output.
 bool enableAfterFrame() {
     if (!lightReady)
-        dimmed = false;
+        dimStep = 0;
     if (!displayEnabled)
         displayEnabled = check(panel.displayOn());
-    return displayEnabled && (lightReady || applyBrightness());
+    return displayEnabled && (lightReady || applyBrightness(brightness, dimStep));
 }
 
 bool fillBackground() {
@@ -407,11 +419,14 @@ flint::Error displayBrightness(unsigned percent) {
         return flint::Error::invalid_argument;
     if (!panel.ready())
         return flint::Error::source_unavailable;
+    // Never light a pending wake from a settings callback. The owner enables
+    // PWM after a complete frame, including a retry of a failed first frame.
+    // Core retains the last accepted request on failure. Match that decision
+    // even if the user reverts the setting before Core's next attempt.
+    if (displayEnabled && lightReady && !applyBrightness(percent, dimStep))
+        return flint::Error::source_unavailable;
     brightness = percent;
-    // Core may update automatic brightness or expire an override while blanked.
-    if (!displayEnabled)
-        return flint::Error::ok;
-    return applyBrightness() ? flint::Error::ok : flint::Error::source_unavailable;
+    return flint::Error::ok;
 }
 
 bool displayVisible() {
@@ -421,19 +436,29 @@ bool displayInRecovery() {
     return recovery || !pixels || !panel.ready();
 }
 
-bool displayDim(bool dim) {
-    if (dimmed == dim)
+bool displayDim(unsigned step) {
+    if (step > DisplayDimSteps)
+        return false;
+    if (step == dimStep)
         return true;
-    dimmed = dim;
-    if (applyBrightness())
-        return true;
-    dimmed = false;
-    return false;
+    if (!displayVisible() || !applyBrightness(brightness, step))
+        return false;
+    dimStep = step;
+    return true;
+}
+
+unsigned displayNextDimStep() {
+    const auto current = level(brightness, dimStep);
+    auto next = dimStep + 1;
+    while (next <= DisplayDimSteps && level(brightness, next) == current)
+        ++next;
+    return next;
 }
 
 bool displayOff() {
     havePrevious = false;
-    dimmed = lightReady = false;
+    dimStep = 0;
+    lightReady = false;
 #if FLINT_HAS_BACKLIGHT
     if (!check(deviceBacklight(0)))
         return false;
@@ -444,7 +469,8 @@ bool displayOff() {
 
 void displayBegin() {
     havePrevious = false;
-    displayEnabled = recovery = dimmed = lightReady = false;
+    displayEnabled = recovery = lightReady = false;
+    dimStep = 0;
     brightness = 100;
     pixels.reset();
     prior.reset();
@@ -539,8 +565,8 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
 
 void displayRecovery(const char *message) {
     recovery = true;
-    if (dimmed) {
-        dimmed = false;
+    if (dimStep) {
+        dimStep = 0;
         lightReady = false;
     }
     ++recoveries;
@@ -567,7 +593,7 @@ void displayDiagnostics(flint::Values &values) {
         : !displayEnabled                    ? "off"
         : !lightReady                        ? "unlit"
         : recovery                           ? "recovery"
-        : dimmed                             ? "dim"
+        : dimStep                            ? "dim"
                                              : "on";
     values["display_frames"] = std::to_string(frames);
     values["display_shifted"] = std::to_string(shiftedFrames);

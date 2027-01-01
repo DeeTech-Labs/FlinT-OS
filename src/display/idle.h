@@ -1,5 +1,6 @@
 #pragma once
 #include "display.h"
+#include <algorithm>
 #include <iterator>
 
 // Only instantiated for boards with a panel, a PWM backlight and a power button.
@@ -7,11 +8,15 @@
 namespace flint::firmware {
 class DisplayIdle {
 public:
+    explicit DisplayIdle(bool (*reduceMotion)()) : reduceMotion_(reduceMotion) {}
+    void settingsChanged() {
+        motionKnown_ = false;
+    }
     bool visible() const {
         return !off_ && !refresh_;
     }
     uint64_t nextWake() const {
-        return deadline_;
+        return std::min(deadline_, faultOffAt_);
     }
     // Returning false for a press tells ButtonState that no matching hold or
     // release may be posted, even if the runtime changes during wake.
@@ -39,25 +44,26 @@ public:
         }
         if (off_)
             return false;
-        if (refresh_)
-            return deadline_ != UINT64_MAX && now >= deadline_;
-
+        const uint64_t interval = uint64_t(seconds) * 1000;
         recovery_ = displayInRecovery();
-        if (!displayVisible() && !recovery_) {
-            // A brightness update can fail without invalidating the Core scene.
-            refresh(now);
-            return true;
-        }
         const bool inhibit = !canWake || pairing || recovery_;
+        // Keep the original off boundary through PWM recovery, even when a
+        // retry would otherwise run later. A manual wake starts a fresh cycle.
+        if (faultOffAt_ != UINT64_MAX)
+            faultOffAt_ = inhibit ? UINT64_MAX : after(last_, interval);
+        if (refresh_ && (faultOffAt_ == UINT64_MAX || now < faultOffAt_))
+            return deadline_ != UINT64_MAX && now >= deadline_;
+        refresh_ = false;
         if (!started_ || activity_ || busy || inhibit || now < last_) {
             started_ = true;
             activity_ = false;
             last_ = now;
+            faultOffAt_ = UINT64_MAX;
         }
         deadline_ = UINT64_MAX;
-        const uint64_t interval = uint64_t(seconds) * 1000;
         const auto elapsed = now - last_;
         if (!inhibit && elapsed >= interval) {
+            faultOffAt_ = UINT64_MAX;
             if (displayOff()) {
                 off_ = true;
                 return false;
@@ -66,15 +72,46 @@ public:
             refresh(now);
             return true;
         }
-        constexpr uint64_t DimLeadMs = 2000;
-        const auto dimAfter = interval > DimLeadMs ? interval - DimLeadMs : 0;
-        const bool dim = !inhibit && elapsed >= dimAfter;
-        if (!displayDim(dim)) {
-            refresh(now);
+        if (!displayVisible() && !recovery_) {
+            // A brightness update can fail without invalidating the Core scene.
+            refresh(now, inhibit ? UINT64_MAX : after(last_, interval));
             return true;
         }
-        if (!inhibit)
-            deadline_ = after(last_, dim ? interval : dimAfter);
+        constexpr uint64_t DimLeadMs = 2000;
+        const auto dimAfter = interval > DimLeadMs ? interval - DimLeadMs : 0;
+        constexpr uint64_t StepMs = 40;
+        static_assert((DisplayDimSteps - 1) * StepMs < DimLeadMs);
+        const bool dim = !inhibit && elapsed >= dimAfter;
+        // Do not repeat a failing dim level after restoring full brightness.
+        if (dim && faultOffAt_ != UINT64_MAX)
+            return dirty;
+        unsigned step = 0;
+        if (!dim) {
+            faultOffAt_ = UINT64_MAX;
+            motionKnown_ = reduced_ = false;
+        } else if (elapsed - dimAfter >= (DisplayDimSteps - 1) * StepMs) {
+            step = DisplayDimSteps;
+        } else {
+            // Snapshot once per fade. Never brighten an already reduced display
+            // when motion is re-enabled midway through the dim interval.
+            if (!motionKnown_) {
+                reduced_ = reduced_ || reduceMotion_();
+                motionKnown_ = true;
+            }
+            step = reduced_ ? DisplayDimSteps : 1 + unsigned((elapsed - dimAfter) / StepMs);
+        }
+        if (!displayDim(step)) {
+            refresh(now, inhibit ? UINT64_MAX : after(last_, interval));
+            return true;
+        }
+        if (!inhibit) {
+            // Anchor all steps to input time. Skip missed and identical levels.
+            const auto next = displayNextDimStep();
+            auto delay = interval;
+            if (next <= DisplayDimSteps)
+                delay = std::min(interval, dimAfter + (next - 1) * StepMs);
+            deadline_ = after(last_, delay);
+        }
         return dirty;
     }
     // Re-arm only after the full frame, DISPON and PWM have all succeeded.
@@ -91,7 +128,8 @@ public:
         }
         if (refresh_ || (recovery_ && !displayInRecovery())) {
             refresh_ = activity_ = recovery_ = false;
-            last_ = now;
+            if (faultOffAt_ == UINT64_MAX)
+                last_ = now;
             deadline_ = now; // Re-evaluate pairing, recovery and the current timeout once.
         }
     }
@@ -100,13 +138,17 @@ private:
     static uint64_t after(uint64_t at, uint64_t ms) {
         return ms < UINT64_MAX - at ? at + ms : UINT64_MAX;
     }
-    void refresh(uint64_t now) {
+    void refresh(uint64_t now, uint64_t faultOffAt = UINT64_MAX) {
+        faultOffAt_ = faultOffAt;
         off_ = false;
         refresh_ = true;
+        motionKnown_ = reduced_ = false;
         attempts_ = 0;
         deadline_ = now;
     }
-    uint64_t last_{}, deadline_{UINT64_MAX};
+    bool (*reduceMotion_)();
+    bool reduced_{}, motionKnown_{};
+    uint64_t last_{}, deadline_{UINT64_MAX}, faultOffAt_{UINT64_MAX};
     unsigned attempts_{};
     bool started_{}, off_{}, refresh_{}, wake_{}, pairing_{}, activity_{}, recovery_{};
 };

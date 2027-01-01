@@ -1,6 +1,7 @@
 #include "display/display.h"
 #include "board/device_config.h"
 #include "display/idle.h"
+#include "display/motion.h"
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -8,8 +9,10 @@
 #include "hardware/peripherals.h"
 #include "modules/st7789/st7789.h"
 #include <array>
+#include <chrono>
 #include <climits>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -362,7 +365,7 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
     FlintRender::rect(scene, 31, 51, 91, 32, 0xf800);
     displayScene(core, scene);
     clearTransfers();
-    firmware::DisplayIdle idle;
+    firmware::DisplayIdle idle([] { return true; });
     CHECK(!idle.render(false, 0, 5, false, false, false));
     CHECK(!idle.render(false, 10000, 5, false, false, false));
     CHECK(idle.visible() && idle.nextWake() == UINT64_MAX && s.light == 100);
@@ -507,7 +510,8 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
     clearTransfers();
     displayScene(core, scene);
     idle.presented(now);
-    CHECK(s.pixelWrites == 40 && s.light == 50 && idle.visible());
+    CHECK(s.pixelWrites == 40 && s.light == 73 && idle.visible());
+    CHECK(displayBrightness(50) == Error::ok && s.light == 50);
 
     // A successful recovery frame after an SPI error must not complete a static wake.
     for (const bool persistent : {false, true}) {
@@ -542,6 +546,212 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
         CHECK(idle.nextWake() == now + 3000);
     }
     CHECK(s.allocations == allocations);
+}
+
+void dimmingTests(flint::Core &core) {
+    using namespace flint;
+    auto &s = fake();
+    displayBegin();
+    const auto allocations = s.allocations;
+    const auto delays = s.delays.size();
+    static bool reduced;
+    static unsigned reads;
+    const auto motion = [] {
+        ++reads;
+        return reduced;
+    };
+    // Drive only the advertised deadlines. No scene invalidations, polling or SPI.
+    for (unsigned percent = 1; percent <= 100; ++percent) {
+        for (const bool skip : {false, true}) {
+            reduced = skip;
+            reads = 0;
+            CHECK(displayBrightness(percent) == Error::ok);
+            firmware::DisplayIdle idle(motion);
+            clearTransfers();
+            CHECK(!idle.render(false, 100, 5, true, false, false));
+            CHECK(s.light == percent);
+            const auto initial = s.backlightCalls;
+            unsigned steps = 0;
+            uint64_t last = 100;
+            while (idle.nextWake() < 5100) {
+                const auto at = idle.nextWake();
+                CHECK(at > last && at >= 3100 && at <= 3380);
+                const auto before = s.light;
+                CHECK(!idle.render(false, at, 5, true, false, false));
+                CHECK(++steps <= 8 && s.light > 0 && s.light < before);
+                CHECK(s.backlightCalls == initial + int(steps));
+                CHECK(!idle.render(false, at + 1, 5, true, false, false));
+                CHECK(s.backlightCalls == initial + int(steps));
+                last = at;
+            }
+            CHECK(idle.nextWake() == 5100 && s.light == std::clamp(percent / 4, 1u, 10u));
+            CHECK(reads == unsigned(percent > 1));
+            CHECK(!skip || steps <= 1);
+            if (percent == 100) {
+                CHECK(steps == (skip ? 1u : 8u));
+                std::cout << "Reduced motion " << skip << ", dim deadlines " << steps
+                          << ", off at 5000 ms\n";
+            }
+            CHECK(!idle.render(false, 5099, 5, true, false, false));
+            CHECK(s.transfers.empty() && s.light > 0);
+            CHECK(!idle.render(false, 5100, 5, true, false, false));
+            CHECK(s.light == 0 && idle.nextWake() == UINT64_MAX && hasCommand(0x28));
+            CHECK(!idle.accepts({InputKind::press, 1}));
+            CHECK(idle.render(false, 5101, 5, true, false, false));
+            FlintRender::Scene scene;
+            FlintRender::rect(scene, 0, 0, 280, 240, 0x0842);
+            displayScene(core, scene);
+            idle.presented(5102);
+            CHECK(idle.visible() && s.light == percent);
+        }
+    }
+    reduced = false;
+    reads = 0;
+    firmware::DisplayIdle idle(motion);
+    clearTransfers();
+    CHECK(!idle.render(false, 0, 15, true, false, false));
+    CHECK(idle.nextWake() == 13000);
+    const auto initial = s.backlightCalls;
+    CHECK(!idle.render(false, 13135, 15, true, false, false));
+    CHECK(s.backlightCalls == initial + 1 && idle.nextWake() == 13160 && s.light == 43);
+    CHECK(displayBrightness(20) == Error::ok && s.light == 10);
+    CHECK(idle.accepts({InputKind::touch_down}));
+    CHECK(!idle.render(false, 13136, 15, true, false, false));
+    CHECK(s.light == 20 && idle.nextWake() == 26136);
+    CHECK(!idle.render(false, 26136, 15, true, false, false));
+    CHECK(s.light < 20 && reads == 2);
+    CHECK(!idle.render(false, 26137, 15, true, true, false));
+    CHECK(s.light == 20 && idle.nextWake() == 39137);
+    CHECK(!idle.render(false, 39137, 15, true, false, false));
+    CHECK(s.light < 20);
+    CHECK(!idle.render(false, 39138, 15, true, false, true));
+    CHECK(s.light == 20 && idle.nextWake() == UINT64_MAX);
+    CHECK(!idle.render(false, 40000, 15, true, false, false));
+    CHECK(!idle.render(false, 53000, 15, true, false, false));
+    reduced = true;
+    idle.settingsChanged();
+    CHECK(!idle.render(false, 53001, 15, true, false, false));
+    CHECK(s.light == 5 && idle.nextWake() == 55000);
+    reduced = false;
+    idle.settingsChanged();
+    CHECK(!idle.render(false, 53002, 15, true, false, false));
+    CHECK(s.light == 5 && idle.nextWake() == 55000);
+    CHECK(!idle.render(false, 53003, 30, true, false, false));
+    CHECK(s.light == 20 && idle.nextWake() == 68000);
+    CHECK(!idle.render(false, 68040, 30, true, false, false));
+    CHECK(s.light < 20 && s.transfers.empty());
+    CHECK(idle.accepts({InputKind::press, 1}));
+    CHECK(!idle.render(false, 68041, 30, true, false, false));
+    CHECK(s.light == 20 && idle.nextWake() == 96041);
+
+    // A failed PWM step invalidates the cached scene. Keep the latest request
+    // pending throughout retries, even after DISPON has already succeeded.
+    FlintRender::Scene scene;
+    FlintRender::rect(scene, 0, 0, 280, 240, 0x0842);
+    s.failBacklight = true;
+    CHECK(idle.render(false, 96041, 30, true, false, false));
+    displayScene(core, scene);
+    idle.presented(96042);
+    CHECK(!idle.visible() && idle.nextWake() == 96142 && s.pixelWrites == 40);
+    s.failBacklight = false;
+    const auto calls = s.backlightCalls;
+    CHECK(displayBrightness(61) == Error::ok && s.backlightCalls == calls);
+    CHECK(!idle.render(false, 96141, 30, true, false, false));
+    CHECK(idle.render(false, 96142, 30, true, false, false));
+    clearTransfers();
+    displayScene(core, scene);
+    idle.presented(96143);
+    CHECK(idle.visible() && s.light == 61 && s.pixelWrites == 40);
+    // A PWM fault limited to dim levels must not keep a static clock awake
+    // indefinitely by retrying the same dim step and resetting the timeout.
+    CHECK(!idle.render(false, 96143, 30, true, false, false));
+    CHECK(idle.nextWake() == 98041);
+    CHECK(!idle.render(false, 98040, 30, true, false, false));
+    CHECK(s.light == 61);
+    // A failed settings callback at the off boundary must not restart the timer.
+    s.failBacklight = true;
+    CHECK(displayBrightness(22) == Error::source_unavailable);
+    s.failBacklight = false;
+    CHECK(!idle.render(false, 98041, 30, true, false, false));
+    CHECK(!idle.visible() && !s.light && idle.nextWake() == UINT64_MAX);
+
+    // A pending 2 s retry may not push the off boundary into the future.
+    CHECK(!idle.accepts({InputKind::press, 1}));
+    CHECK(idle.render(false, 99000, 5, true, false, false));
+    displayScene(core, scene);
+    idle.presented(99000);
+    CHECK(idle.visible() && s.light == 61);
+    CHECK(!idle.render(false, 99000, 5, true, false, false));
+    s.failBacklight = true;
+    for (const uint64_t at : {102000, 102100, 102600}) {
+        CHECK(idle.render(false, at, 5, true, false, false));
+        displayScene(core, scene);
+        idle.presented(at);
+        CHECK(!idle.visible());
+    }
+    CHECK(idle.nextWake() == 104000);
+    CHECK(!idle.render(true, 103999, 5, true, false, false));
+    s.failBacklight = false;
+    clearTransfers();
+    CHECK(!idle.render(false, 104000, 5, true, false, false));
+    CHECK(hasCommand(0x28) && !s.light && idle.nextWake() == UINT64_MAX);
+    CHECK(s.allocations == allocations && s.delays.size() == delays);
+}
+
+void settingsTests(const char *temp, const char *factory) {
+    using namespace flint;
+    namespace fs = std::filesystem;
+    const auto path = fs::path(temp) /
+        ("display-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(fs::create_directories(path));
+    {
+        uint64_t now = 0;
+        Platform platform;
+        platform.monotonic = [&] { return now; };
+        platform.brightness_apply = displayBrightness;
+        displayBegin();
+        Core core(path.string(), factory, platform);
+        CHECK(core.begin() == Error::ok);
+        Session owner{true, true, 1};
+        const auto set = [&](std::string_view key, std::string_view value) {
+            Writer payload;
+            payload.text(key);
+            payload.text(value);
+            const auto reply = core.handle({Method::settings_set, 1, false, payload.data}, owner);
+            CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+        };
+        CHECK(!firmware::reducedMotion(core));
+        set("reduce_motion", "1");
+        CHECK(firmware::reducedMotion(core));
+        set("reduce_motion", "0");
+        CHECK(!firmware::reducedMotion(core));
+
+        // Revert an unacknowledged setting before Core retries. Core already
+        // considers 73% applied, so there is no subsequent callback to fix it.
+        auto &s = fake();
+        set("brightness_manual", "73");
+        now = 1000;
+        core.tick();
+        CHECK(s.light == 73);
+        firmware::DisplayIdle idle([] { return false; });
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        set("brightness_manual", "42");
+        s.failBacklight = true;
+        now = 2000;
+        core.tick();
+        CHECK(!displayVisible() && idle.render(false, now, 5, true, false, false));
+        s.failBacklight = false;
+        set("brightness_manual", "73");
+        FlintRender::Scene scene;
+        CHECK(core.scene(scene) == Error::ok);
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(s.light == 73 && idle.visible());
+        now = 3000;
+        core.tick();
+        CHECK(s.light == 73);
+    }
+    fs::remove_all(path);
 }
 
 void displayTests() {
@@ -901,6 +1111,7 @@ void displayTests() {
     // The narrow edge between labels must not inherit the width of the previous label.
     CHECK(swipeBytes < fallbackBytes / 6);
     s.noPsram = false;
+    dimmingTests(core);
     idleTests(core, canvas, expected);
     s.noPsram = true;
     idleTests(core, canvas, expected);
@@ -1017,8 +1228,13 @@ void heap_caps_free(void *buffer) {
     std::free(buffer);
 }
 
-int main() {
+int main(int argc, char **argv) {
     try {
+        if (argc == 3) {
+            settingsTests(argv[1], argv[2]);
+            return 0;
+        }
+        CHECK(argc == 1);
         driverTests();
         displayTests();
         std::cout

@@ -24,6 +24,8 @@ else()
     target_compile_options(display_tests PRIVATE -Wall -Wextra -Werror)
 endif()
 add_test(NAME st7789_display COMMAND display_tests)
+add_test(NAME display_settings COMMAND display_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../temp" "${CMAKE_CURRENT_BINARY_DIR}/platform/generated/factory")
 add_executable(usb_tests usb.cpp ../../src/usb/usb_link.cpp)
 target_compile_definitions(usb_tests PRIVATE FLINT_USB_TEST_CLOCK)
 target_include_directories(usb_tests PRIVATE idf ../../src)

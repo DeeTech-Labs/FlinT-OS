@@ -23,7 +23,6 @@
 #define FLINT_DISPLAY_IDLE (FLINT_HAS_DISPLAY && FLINT_HAS_BACKLIGHT && FLINT_HAS_POWER_BUTTON)
 #if FLINT_DISPLAY_IDLE
 #include "display/idle.h"
-#include "display/motion.h"
 #endif
 
 #if CONFIG_BT_NIMBLE_ENABLED
@@ -33,8 +32,7 @@ static constexpr bool BleSupported = false;
 #endif
 static std::unique_ptr<flint::Core> core;
 #if FLINT_DISPLAY_IDLE
-static flint::firmware::DisplayIdle displayIdle(
-    [] { return flint::firmware::reducedMotion(*core); });
+static flint::firmware::DisplayIdle displayIdle([] { return core->reducedMotion(); });
 static bool pairingVisible{}, idleAvailable{}, inputActive = true;
 static void syncDisplayInput() {
     if (inputActive == displayIdle.visible())
@@ -268,6 +266,7 @@ void appSetup(bool trustReady) {
     platform.sensors = deviceSensorBackend();
 #if FLINT_HAS_RTC
     platform.rtc_read = deviceRtcReadEpoch;
+    platform.rtc_wakes_core = true;
     platform.rtc_set = deviceRtcRequest;
     platform.rtc_result = deviceRtcResult;
 #endif
@@ -405,7 +404,7 @@ void appLoop() {
     busy |= touchBusy();
 #endif
     const bool render = displayIdle.render(dirty, core->platform().monotonic(),
-        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible);
+        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging());
     syncDisplayInput();
 #else
     const bool render = dirty;

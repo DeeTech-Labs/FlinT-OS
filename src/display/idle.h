@@ -32,10 +32,10 @@ public:
     }
     // Called after input, transports and Core::tick. A newly selected timeout
     // applies to the last physical interaction, not to a transport request.
-    bool render(bool dirty, uint64_t now, unsigned seconds, bool canWake, bool busy, bool pairing) {
-        const bool prompt = pairing && !pairing_;
-        activity_ |= pairing != pairing_;
-        pairing_ = pairing;
+    bool render(bool dirty, uint64_t now, unsigned seconds, bool canWake, bool busy, bool alert) {
+        const bool prompt = alert && !alert_;
+        activity_ |= alert != alert_;
+        alert_ = alert;
         if (wake_ || prompt || (!canWake && off_)) {
             wake_ = false;
             activity_ = true;
@@ -46,7 +46,7 @@ public:
             return false;
         const uint64_t interval = uint64_t(seconds) * 1000;
         recovery_ = displayInRecovery();
-        const bool inhibit = !canWake || pairing || recovery_;
+        const bool inhibit = !canWake || alert || recovery_;
         // Keep the original off boundary through PWM recovery, even when a
         // retry would otherwise run later. A manual wake starts a fresh cycle.
         if (faultOffAt_ != UINT64_MAX)
@@ -130,7 +130,7 @@ public:
             refresh_ = activity_ = recovery_ = false;
             if (faultOffAt_ == UINT64_MAX)
                 last_ = now;
-            deadline_ = now; // Re-evaluate pairing, recovery and the current timeout once.
+            deadline_ = now; // Re-evaluate alerts, recovery and the current timeout once.
         }
     }
 
@@ -150,6 +150,6 @@ private:
     bool reduced_{}, motionKnown_{};
     uint64_t last_{}, deadline_{UINT64_MAX}, faultOffAt_{UINT64_MAX};
     unsigned attempts_{};
-    bool started_{}, off_{}, refresh_{}, wake_{}, pairing_{}, activity_{}, recovery_{};
+    bool started_{}, off_{}, refresh_{}, wake_{}, alert_{}, activity_{}, recovery_{};
 };
 } // namespace flint::firmware

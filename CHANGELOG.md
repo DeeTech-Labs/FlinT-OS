@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Integrate the full-screen app list, Watch faces chooser, quick settings and alarms with IgniteSDK `4a051c3`. Rebuild the application and factory image together. A muted alarm still wakes the display. Read reduced motion from Core and use event-driven RTC recovery on Spark.
 - Pin IgniteSDK `9f604a7` for the screen timeout setting in Settings and the authenticated Companion API. The default is 15 seconds.
 - Spark leaves the battery ADC off by default. Enable `CONFIG_FLINT_BATTERY_CONNECTED` only with a connected battery. When enabled, a missing or stale voltage reading keeps the last service power decision until a fresh sample arrives.
 - The USB installation check now verifies rejection and retry of a corrupted transfer and exercises both unavailable and successful rollback. The JSON report records foreground Lua dispatches while Operations covers the app.

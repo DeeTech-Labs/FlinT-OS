@@ -1,7 +1,6 @@
 #include "display/display.h"
 #include "board/device_config.h"
 #include "display/idle.h"
-#include "display/motion.h"
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -709,6 +708,12 @@ void settingsTests(const char *temp, const char *factory) {
         Platform platform;
         platform.monotonic = [&] { return now; };
         platform.brightness_apply = displayBrightness;
+        platform.system_ui = true;
+        platform.mute_apply = [](bool) { return Error::ok; };
+        platform.beep = [](unsigned, unsigned) {
+            CHECK(false); // A muted alarm still needs its visible system prompt.
+            return Error::ok;
+        };
         displayBegin();
         Core core(path.string(), factory, platform);
         CHECK(core.begin() == Error::ok);
@@ -720,11 +725,11 @@ void settingsTests(const char *temp, const char *factory) {
             const auto reply = core.handle({Method::settings_set, 1, false, payload.data}, owner);
             CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
         };
-        CHECK(!firmware::reducedMotion(core));
+        CHECK(!core.reducedMotion());
         set("reduce_motion", "1");
-        CHECK(firmware::reducedMotion(core));
+        CHECK(core.reducedMotion());
         set("reduce_motion", "0");
-        CHECK(!firmware::reducedMotion(core));
+        CHECK(!core.reducedMotion());
 
         // Revert an unacknowledged setting before Core retries. Core already
         // considers 73% applied, so there is no subsequent callback to fix it.
@@ -750,6 +755,53 @@ void settingsTests(const char *temp, const char *factory) {
         now = 3000;
         core.tick();
         CHECK(s.light == 73);
+
+#ifdef FLINT_ENABLE_LUA
+        // Drive the real editor, scheduler and display with a muted one-shot alarm.
+        set("audio_muted", "1");
+        set("utc_offset", "180");
+        Writer time;
+        time.n(1793591990, 8); // 06:59:50 local, ten seconds before the editor default.
+        const auto reply = core.handle({Method::time_set, 2, false, time.data}, owner);
+        CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+        CHECK(core.launch("system.alarms", "main") == Error::ok);
+        core.tick();
+        const auto tap = [&](int16_t x, int16_t y) {
+            for (auto kind : {InputKind::touch_down, InputKind::touch_up}) {
+                CHECK(core.postInput({kind, 0, core.runtime().generation(), x, y, 0, now}) == Error::ok);
+                core.tick();
+            }
+        };
+        tap(80, 80);
+        tap(195, 203);
+        CHECK(core.launch("system.clock", "main") == Error::ok);
+        core.tick();
+        const auto generation = core.runtime().generation();
+        CHECK(!core.alarmRinging());
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        now += 5000;
+        core.tick();
+        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.visible() && !s.light);
+        now += 5000;
+        const bool dirty = core.tick();
+        CHECK(core.alarmRinging());
+        CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(core.scene(scene) == Error::ok);
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40);
+        now += 6000;
+        core.tick();
+        CHECK(core.alarmRinging());
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.nextWake() == UINT64_MAX && s.light == 73);
+        tap(205, 195);
+        CHECK(!core.alarmRinging() && core.runtime().generation() == generation);
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.nextWake() == now + 3000);
+#endif
     }
     fs::remove_all(path);
 }

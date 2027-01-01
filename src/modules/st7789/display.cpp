@@ -50,6 +50,8 @@ static_assert(FullRows > 0);
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
+bool recovery{}, dimmed{}, lightReady{};
+unsigned brightness = 100;
 uint64_t frames{}, shiftedFrames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
 uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
 
@@ -337,12 +339,23 @@ bool check(esp_err_t error) {
     return false;
 }
 
-// Controller initialization and the first visible frame are separate milestones.
-// Only a complete background, scene or recovery frame can enable the display.
+bool applyBrightness() {
+#if FLINT_HAS_BACKLIGHT
+    const auto level = dimmed ? std::clamp(brightness / 4, 1u, 10u) : brightness;
+    lightReady = check(deviceBacklight(level));
+#else
+    lightReady = true;
+#endif
+    return lightReady;
+}
+
+// Only a complete background, scene or recovery frame can enable either output.
 bool enableAfterFrame() {
+    if (!lightReady)
+        dimmed = false;
     if (!displayEnabled)
         displayEnabled = check(panel.displayOn());
-    return displayEnabled;
+    return displayEnabled && (lightReady || applyBrightness());
 }
 
 bool fillBackground() {
@@ -389,18 +402,56 @@ void recoveryTextStripe(
 }
 } // namespace
 
+flint::Error displayBrightness(unsigned percent) {
+    if (!percent || percent > 100)
+        return flint::Error::invalid_argument;
+    if (!panel.ready())
+        return flint::Error::source_unavailable;
+    brightness = percent;
+    // Core may update automatic brightness or expire an override while blanked.
+    if (!displayEnabled)
+        return flint::Error::ok;
+    return applyBrightness() ? flint::Error::ok : flint::Error::source_unavailable;
+}
+
+bool displayVisible() {
+    return displayEnabled && lightReady;
+}
+bool displayInRecovery() {
+    return recovery || !pixels || !panel.ready();
+}
+
+bool displayDim(bool dim) {
+    if (dimmed == dim)
+        return true;
+    dimmed = dim;
+    if (applyBrightness())
+        return true;
+    dimmed = false;
+    return false;
+}
+
+bool displayOff() {
+    havePrevious = false;
+    dimmed = lightReady = false;
+#if FLINT_HAS_BACKLIGHT
+    if (!check(deviceBacklight(0)))
+        return false;
+#endif
+    displayEnabled = false;
+    return check(panel.displayOff());
+}
+
 void displayBegin() {
     havePrevious = false;
-    displayEnabled = false;
+    displayEnabled = recovery = dimmed = lightReady = false;
+    brightness = 100;
     pixels.reset();
     prior.reset();
     if (!check(panel.begin()))
         return;
     if (fillBackground())
         enableAfterFrame();
-#if FLINT_HAS_BACKLIGHT
-    check(deviceBacklight(100));
-#endif
     // Prefer PSRAM when present. DMA staging always remains internal.
     pixels.reset(static_cast<uint16_t *>(
         heap_caps_malloc(Width * Height * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
@@ -480,12 +531,18 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     maxSpiUs = std::max(maxSpiUs, spiUs);
     if (!enableAfterFrame())
         return;
+    recovery = false;
     std::construct_at(&scratch.previous, scene);
     havePrevious = true;
     shiftedFrames += shifted;
 }
 
 void displayRecovery(const char *message) {
+    recovery = true;
+    if (dimmed) {
+        dimmed = false;
+        lightReady = false;
+    }
     ++recoveries;
     havePrevious = false;
     if (!panel.ready() || !check(panel.setWindow(0, 0, Width, Height)))
@@ -506,6 +563,12 @@ void displayRecovery(const char *message) {
 }
 
 void displayDiagnostics(flint::Values &values) {
+    values["display_state"] = !panel.ready() ? "unavailable"
+        : !displayEnabled                    ? "off"
+        : !lightReady                        ? "unlit"
+        : recovery                           ? "recovery"
+        : dimmed                             ? "dim"
+                                             : "on";
     values["display_frames"] = std::to_string(frames);
     values["display_shifted"] = std::to_string(shiftedFrames);
     values["display_errors"] = std::to_string(errors);

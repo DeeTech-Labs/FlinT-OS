@@ -93,3 +93,14 @@ add_executable(worker_wait_tests worker_wait.cpp)
 target_include_directories(worker_wait_tests PRIVATE ../../src)
 target_compile_features(worker_wait_tests PRIVATE cxx_std_20)
 add_test(NAME worker_wait COMMAND worker_wait_tests)
+
+# Exercise the owner-task debounce and the real power-button adapter without an I2C worker.
+add_executable(wake_button_tests wake_buttons.cpp ../../src/hardware/peripherals.cpp
+    ../../src/modules/power_button/power_button.cpp)
+target_include_directories(wake_button_tests PRIVATE peripherals_idf idf cst816_idf ../../src)
+target_compile_definitions(wake_button_tests PRIVATE FLINT_HAS_POWER_BUTTON=1
+    FLINT_POWER_BUTTON_HOLD=41 FLINT_POWER_BUTTON_BUTTON=40 FLINT_POWER_BUTTON_BOOT=0
+    FLINT_BUTTON_TEST_CLOCK)
+target_link_libraries(wake_button_tests PRIVATE Flint::Platform)
+add_test(NAME display_wake_button COMMAND wake_button_tests)
+add_test(NAME display_missing_irq COMMAND wake_button_tests fail-irq)

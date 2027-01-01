@@ -10,6 +10,9 @@ public:
     void seed(bool down) {
         down_ = down;
     }
+    bool busy() const {
+        return down_ || readAt_ != UINT64_MAX || retryAt_ != UINT64_MAX;
+    }
     void edge(uint64_t at) {
         readAt_ = at + 30;
     }

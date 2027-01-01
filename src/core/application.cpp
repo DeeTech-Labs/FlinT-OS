@@ -19,12 +19,32 @@
 #include <cstring>
 #include <memory>
 #include <unistd.h>
+
+#define FLINT_DISPLAY_IDLE (FLINT_HAS_DISPLAY && FLINT_HAS_BACKLIGHT && FLINT_HAS_POWER_BUTTON)
+#if FLINT_DISPLAY_IDLE
+#include "display/idle.h"
+#endif
+
 #if CONFIG_BT_NIMBLE_ENABLED
 static constexpr bool BleSupported = true;
 #else
 static constexpr bool BleSupported = false;
 #endif
 static std::unique_ptr<flint::Core> core;
+#if FLINT_DISPLAY_IDLE
+static flint::firmware::DisplayIdle displayIdle;
+static bool pairingVisible{}, idleAvailable{}, inputActive = true;
+static void syncDisplayInput() {
+    if (inputActive == displayIdle.visible())
+        return;
+    inputActive = displayIdle.visible();
+    if (inputActive)
+        deviceDiscardHeldButtons();
+#if FLINT_HAS_TOUCH
+    touchSetScreenActive(inputActive);
+#endif
+}
+#endif
 static TaskHandle_t coreTask{};
 static uint64_t maxTickUs{}, maxFrameUs{};
 struct Counters {
@@ -96,6 +116,10 @@ uint32_t coreApplicationReserve() {
 flint::Error corePostInput(flint::InputEvent event) {
     if (xTaskGetCurrentTaskHandle() != coreTask || !core)
         return flint::Error::invalid_state;
+#if FLINT_DISPLAY_IDLE
+    if (!displayIdle.accepts(event))
+        return flint::Error::cancelled;
+#endif
     return core->postInput(event);
 }
 void appSetup(bool trustReady) {
@@ -111,10 +135,23 @@ void appSetup(bool trustReady) {
     platform.read_only_factory = true;
     platform.power_on = esp_reset_reason() == ESP_RST_POWERON;
     platform.system_ui = true;
-    platform.pairing_prompt = bleLinkPairingPrompt;
+    platform.pairing_prompt = [] {
+        const auto prompt = bleLinkPairingPrompt();
+#if FLINT_DISPLAY_IDLE
+        pairingVisible = prompt.code >= 0 && prompt.code <= 999999;
+#endif
+        return prompt;
+    };
     platform.present = [](const FlintRender::Scene &scene) {
+#if FLINT_DISPLAY_IDLE
+        if (!displayIdle.visible())
+            return;
+#endif
         const auto start = esp_timer_get_time();
         displayScene(*core, scene);
+#if FLINT_DISPLAY_IDLE
+        displayIdle.presented(core->platform().monotonic());
+#endif
         maxFrameUs = std::max(maxFrameUs, uint64_t(esp_timer_get_time() - start));
     };
     // esp_littlefs rejects rename/unlink while a VFS file descriptor is open.
@@ -205,6 +242,9 @@ void appSetup(bool trustReady) {
         values["boot_psram_free_bytes"] = std::to_string(counters.psramFree);
         values["boot_psram_largest_bytes"] = std::to_string(counters.psramLargest);
         displayDiagnostics(values);
+#if FLINT_DISPLAY_IDLE
+        values["display_idle_ready"] = idleAvailable ? "1" : "0";
+#endif
         deviceHardwareDiagnostics(values);
         bleLinkDiagnostics(values);
         values["touch_ready"] = touchReady() ? "1" : "0";
@@ -237,7 +277,9 @@ void appSetup(bool trustReady) {
         return error == ESP_OK ? flint::Error::ok : flint::Error::source_unavailable;
     };
 #endif
-#if FLINT_HAS_BACKLIGHT
+#if FLINT_HAS_BACKLIGHT && FLINT_HAS_DISPLAY
+    platform.brightness_apply = displayBrightness;
+#elif FLINT_HAS_BACKLIGHT
     platform.brightness_apply = [](unsigned percent) {
         const auto error = deviceBacklight(percent);
         return error == ESP_OK             ? flint::Error::ok
@@ -263,8 +305,12 @@ void appSetup(bool trustReady) {
         return flint::Bytes(buffer, buffer + strlen(buffer));
     };
     core = std::make_unique<flint::Core>("/storage/packages", "/factory", platform);
-    if (!storage || !factory || core->begin() != flint::Error::ok)
+    const bool started = storage && factory && core->begin() == flint::Error::ok;
+    if (!started)
         displayRecovery("Storage or factory packages unavailable");
+#if FLINT_DISPLAY_IDLE
+    idleAvailable = started && devicePowerWakeReady();
+#endif
     touchBegin();
     bleLinkMaintain();
     captureMemoryBaseline();
@@ -282,14 +328,21 @@ uint64_t coreCompanionNextWake(const flint::Session &session) {
 }
 #if FLINT_HAS_TOUCH
 static bool inputPending() {
+#if FLINT_DISPLAY_IDLE
+    if (!displayIdle.visible())
+        return true;
+#endif
     // Peek without consuming wake bits, including those arriving during validation.
     return ulTaskNotifyValueClear(nullptr, 0) || touchBusy();
 }
 #endif
 void appLoop() {
     const auto at = core->platform().monotonic();
-    const auto deadline = std::min({core->nextWake(), bleLinkNextWake(), usbLinkNextWake(),
+    auto deadline = std::min({core->nextWake(), bleLinkNextWake(), usbLinkNextWake(),
         touchNextWake(), deviceHardwareNextWake()});
+#if FLINT_DISPLAY_IDLE
+    deadline = std::min(deadline, displayIdle.nextWake());
+#endif
 #if FLINT_HAS_TOUCH
     // One preparation per idle pass. The preview needs a longer window than one icon.
     constexpr uint64_t iconIdleMs = 32, previewIdleMs = 64;
@@ -340,7 +393,18 @@ void appLoop() {
 #if FLINT_HAS_TOUCH
     touchPublishGeneration();
 #endif
-    if (dirty) {
+#if FLINT_DISPLAY_IDLE
+    bool busy = deviceButtonsBusy();
+#if FLINT_HAS_TOUCH
+    busy |= touchBusy();
+#endif
+    const bool render = displayIdle.render(dirty, core->platform().monotonic(),
+        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible);
+    syncDisplayInput();
+#else
+    const bool render = dirty;
+#endif
+    if (render) {
         const auto frameStart = esp_timer_get_time();
         FlintRender::Scene scene;
         const auto sceneStart = esp_timer_get_time();
@@ -349,6 +413,14 @@ void appLoop() {
             std::max(counters.maxSceneUs, uint64_t(esp_timer_get_time() - sceneStart));
         if (error == flint::Error::ok)
             displayScene(*core, scene);
+#if FLINT_HAS_DISPLAY
+        else if (!displayInRecovery() || !displayVisible())
+            displayRecovery("Scene unavailable");
+#endif
+#if FLINT_DISPLAY_IDLE
+        displayIdle.presented(core->platform().monotonic());
+        syncDisplayInput();
+#endif
         maxFrameUs = std::max(maxFrameUs, uint64_t(esp_timer_get_time() - frameStart));
     }
     // Sustained work must still let lower-priority tasks run.

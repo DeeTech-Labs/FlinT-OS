@@ -22,6 +22,8 @@ flint::hardware::TouchRecords records;
 enum class Acquisition : uint8_t { offline, idle, initializing, pending, reading };
 Acquisition acquisition{};
 bool ready{}, sampling{};
+bool screenActive = true;
+uint32_t screenEpoch{};
 uint64_t generation{}, nextRead{};
 // Only the hardware worker schedules resets. A valid report replenishes the budget.
 constexpr std::array<unsigned, 3> RetryDelayMs{1000, 2000, 4000};
@@ -34,7 +36,8 @@ flint::Error post(void *, flint::InputEvent event) {
 void IRAM_ATTR wake(void *) {
     // Coalesce edges until the worker starts the next transfer, even across worker passes.
     portENTER_CRITICAL_ISR(&lock);
-    const bool notify = acquisition != Acquisition::offline && acquisition != Acquisition::pending;
+    const bool notify =
+        screenActive && acquisition != Acquisition::offline && acquisition != Acquisition::pending;
     if (notify)
         acquisition = Acquisition::pending;
     portEXIT_CRITICAL_ISR(&lock);
@@ -105,6 +108,13 @@ void touchWorkerMaintain(uint64_t at) {
     if (!sampling || at < nextRead)
         return;
     portENTER_CRITICAL(&lock);
+    if (!screenActive) {
+        acquisition = Acquisition::idle;
+        sampling = false;
+        portEXIT_CRITICAL(&lock);
+        return;
+    }
+    const auto epoch = screenEpoch;
     const auto acquisitionGeneration = generation;
     // An edge during the read may start a new contact just as this one ends.
     acquisition = Acquisition::reading;
@@ -114,7 +124,9 @@ void touchWorkerMaintain(uint64_t at) {
     int x = sample.x, y = sample.y;
     const bool valid = error == ESP_OK && (!sample.down || FLINT_TOUCH_TRANSFORM.map(x, y));
     portENTER_CRITICAL(&lock);
-    records.push({at, acquisitionGeneration, x, y, valid, sample.down});
+    const bool publish = screenActive && epoch == screenEpoch;
+    if (publish)
+        records.push({at, acquisitionGeneration, x, y, valid, sample.down});
     if (valid)
         ready = true;
     if (acquisition == Acquisition::reading)
@@ -129,7 +141,24 @@ void touchWorkerMaintain(uint64_t at) {
         sampling = sample.down || !valid;
     // Retain the earliest read time across idle IRQs without polling an idle controller.
     nextRead = at + 16;
-    coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
+    if (publish)
+        coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
+}
+void touchSetScreenActive(bool active) {
+    portENTER_CRITICAL(&lock);
+    screenActive = active;
+    ++screenEpoch;
+    records.discard();
+    if (acquisition == Acquisition::pending)
+        acquisition = Acquisition::idle;
+    portEXIT_CRITICAL(&lock);
+    if (active) {
+        // Also probe without an IRQ: a finger held through wake must not start a gesture.
+        deviceRequestTouchProbe();
+    } else {
+        state.sample(false, false, 0, 0, coreRuntimeGeneration(),
+            uint64_t(esp_timer_get_time() / 1000), post, nullptr);
+    }
 }
 bool touchBegin() {
     return touchReady();

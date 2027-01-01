@@ -37,6 +37,7 @@ public:
     esp_err_t setWindow(int x, int y, int width, int height);
     esp_err_t writePixels(std::span<const uint16_t> pixels);
     esp_err_t displayOn();
+    esp_err_t displayOff();
     bool ready() const {
         return ready_;
     }

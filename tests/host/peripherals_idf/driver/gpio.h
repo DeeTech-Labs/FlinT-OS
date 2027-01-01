@@ -10,3 +10,8 @@ struct gpio_config_t {
 esp_err_t gpio_config(const gpio_config_t *);
 esp_err_t gpio_set_level(int, int);
 int gpio_get_level(int);
+inline constexpr int GPIO_INTR_ANYEDGE = 3;
+esp_err_t gpio_install_isr_service(int);
+esp_err_t gpio_isr_handler_add(gpio_num_t, void (*)(void *), void *);
+esp_err_t gpio_set_intr_type(gpio_num_t, int);
+esp_err_t gpio_intr_enable(gpio_num_t);

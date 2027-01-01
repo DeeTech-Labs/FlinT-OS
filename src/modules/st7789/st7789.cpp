@@ -169,4 +169,10 @@ esp_err_t St7789::displayOn() {
     return command(0x29); // DISPON only after the initial background is written
 }
 
+esp_err_t St7789::displayOff() {
+    if (!ready_ || remainingPixels_)
+        return ESP_ERR_INVALID_STATE;
+    return command(0x28); // DISPOFF leaves GRAM writable for the next full frame.
+}
+
 } // namespace flint::modules

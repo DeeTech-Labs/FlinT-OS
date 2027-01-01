@@ -7,6 +7,10 @@
 void deviceHardwareBegin();
 flint::sensors::Backend *deviceSensorBackend();
 void deviceHardwareWakeFromIsr();
+void deviceRequestTouchProbe();
+bool devicePowerWakeReady();
+bool deviceButtonsBusy();
+void deviceDiscardHeldButtons();
 void deviceHardwareDiagnostics(flint::Values &values);
 flint::Error devicePowerStatus(std::string_view key, flint::AppReply &reply);
 bool deviceBackgroundLowEnergy();

@@ -6,6 +6,20 @@ The ST7789 driver (`src/modules/st7789/st7789.cpp`) uses ESP-IDF SPI Master. The
 
 The [Spark display](../hardware/spark.md) has rounded corners with a radius of about 43 pixels. The IgniteSDK renderer uses the entire 280×240 rectangle. At 40 MHz, transmitting the RGB565 pixels alone takes 26.88 ms for a full frame.
 
+## Spark screen timeout
+
+[Timeout selection and wake](input-and-system-ui.md) work on USB power. The main task reads `Core::screenTimeoutSeconds()` from IgniteSDK. Build the firmware and factory packages with the same SDK revision supporting `screen_timeout_s`.
+
+The main task includes both dim and off deadlines in its wait. During the last two seconds the backlight runs at a quarter of the requested brightness, limited to 1–10%. An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. A pairing code comparison wakes the screen and keeps it on. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
+
+The adapter stops PWM with the output low and pauses its timer. It then sends the [ST7789V2 DISPOFF command](https://www.buydisplay.com/download/ic/ST7789V2.pdf#page=196) and invalidates the previous scene. Board power remains latched. The MCU continues running Core, USB and BLE. Both normal rendering and synchronous `Platform::present` skip frames. The adapter remembers brightness requests until wake.
+
+The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, the owner requests a fresh scene even if Core has no dirty event. The adapter writes all 280×240 pixels before `DISPON`, then restores the latest brightness. A failed shutdown triggers an immediate full redraw. If the panel or backlight fails to turn on, three further attempts follow after 100, 500 and 2000 ms. A new PWR press starts another series.
+
+While blanked, CST816 interrupts do not start sampling. The adapter clears queued touches and discards reads started before blanking. After a full frame the hardware worker probes for contact even without an interrupt. Input resumes after a valid no-contact report.
+
+Diagnostics report successful Core startup and button interrupt registration in `display_idle_ready`. The `display_state` field reflects command results (`on`, `dim`, `off`, `unlit`, `recovery`, `unavailable`). Actual light output and panel signals require device checks.
+
 ## Memory and transfers
 
 The main framebuffer needs 134,400 bytes. The adapter requests PSRAM first and falls back to internal RAM. If the main buffer is in PSRAM, the adapter requests **an additional 134,400 bytes in PSRAM only** at initialization. If the second allocation fails, rendering continues with one buffer and a single window for each dirty region.

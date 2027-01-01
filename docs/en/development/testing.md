@@ -19,3 +19,19 @@ ctest --test-dir platform/build/docs-sdk --output-on-failure -C Debug
 ```
 
 Firmware: [build](../getting-started/building.md). Host tests do not validate physical USB/BLE, display, sleep, wakeup or Flash. Run `tools/test_lua_device.py` and `tools/check_install_responsiveness.py` separately; they modify test packages on the connected board.
+
+## Installation and rollback over USB
+
+Close Flare and serial monitors. Start from a working watch face, with no other pending transfer.
+Choose a new result filename and use the serial port for your board.
+
+```sh
+python tools/check_install_responsiveness.py --port /dev/ttyACM0 --output temp/install-report.json
+```
+
+The check reserves `test.flint.installcheck` and stops if that ID is already installed. It rejects
+a damaged upload, retries from byte zero, interrupts verification, reconnects, resumes and
+rolls back version 2 to version 1. During publication the Operations screen covers the counter,
+so the report uses foreground `logic_count` samples collected while `install_active` is set.
+It restores the prior application and removes its own package at the end. Check the JSON for
+cleanup errors if the cable is disconnected during a run.

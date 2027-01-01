@@ -1,7 +1,7 @@
 """Hardware-only USB installation responsiveness check.
 
-Installs/updates a temporary namespaced package, exercises cancellation/resume,
-measures info latency while Lua runs, restores the prior app and removes the test
+Installs/updates a temporary namespaced package, exercises integrity failure,
+resume and rollback, measures info latency while Lua runs, restores the prior app and removes the test
 package. Requires pyserial and the Python dependencies of the pinned SDK tools.
 The selected device is modified: save work and close Flare first. JSON contains
 build identity and diagnostics, never raw Flash/NVS/bond keys.
@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     SDK = Path(__file__).resolve().parents[1] / 'platform'
     sys.path.insert(0, str(SDK / 'tools'))
-    from companion import Companion, Reader, text, METHODS
+    from companion import Companion, DeviceError, Reader, text, METHODS
     from compile_ignite import compile_project
     from build_package import build, TYPES
     temporary = tempfile.TemporaryDirectory(prefix='flint-install-check-')
@@ -105,20 +105,63 @@ def main():
         return result
 
     def count():
-        data = c.request('scene')
-        match = re.search(b'Count: (\\d+)', data)
-        assert match, data
-        return int(match[1])
+        # Operations covers the foreground until the completion notice closes.
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            match = re.search(rb'Count: (\d+)', c.request('scene'))
+            if match:
+                return int(match[1])
+            time.sleep(0.1)
+        raise RuntimeError('Test counter did not become visible after the operation')
+
+    def expect_error(method, payload, code):
+        try:
+            c.request(method, payload)
+        except DeviceError as error:
+            if error.code == code:
+                return
+            raise
+        raise RuntimeError(f'{method}: expected device error {code}')
+
+    def check_corruption():
+        header = struct.pack('<I', len(small)) + text(hashlib.sha256(small).hexdigest())
+        assert Reader(c.request('install_begin', header)).number() == 0
+        damaged = bytearray(small)
+        damaged[-1] ^= 1
+        for offset in range(0, len(damaged), 1024):
+            part = damaged[offset:offset + 1024]
+            response = c.request('install_chunk', struct.pack('<I', offset) + part)
+            assert Reader(response).number() == offset + len(part)
+        expect_error('install_commit', b'', 12)  # integrity_failed
+        assert Reader(c.request('install_begin', header)).number() == 0
+        result['corrupt_retry_from_zero'] = True
+
+    def active_logic_count(payload):
+        reader = Reader(payload)
+        values = {}
+        for _ in range(reader.number(2)):
+            key, value = reader.text(), reader.text()
+            values[key] = value
+        assert reader.offset == len(reader.data)
+        return int(values['logic_count']) if values['install_active'] == '1' else None
+
+    if not __debug__:
+        raise SystemExit('Run without -O to enable the hardware test assertions')
     try:
         c = connect()
         previous = c.info()
         result['before'] = c.diagnostics()
         assert previous['active'] and previous['component'], 'Launch an application before testing so it can be restored'
         assert not any((p['id'] == 'test.flint.installcheck' for p in catalog())), 'test namespace already exists'
+        check_corruption()
         assert c.install(small) == 'test.flint.installcheck'
         installed = True
         c.launch('test.flint.installcheck')
         result['counter_before'] = count()
+        generation = c.info()['generation']
+        expect_error('rollback', text('test.flint.installcheck'), 7)  # source_unavailable
+        assert c.info()['generation'] == generation
+        result['unavailable_rollback_kept_instance'] = True
         c.subscribe()
         result['small_package_bytes'] = len(small)
         result['large_package_bytes'] = len(bulk)
@@ -149,15 +192,17 @@ def main():
         r = Reader(c.request('install_begin', struct.pack('<I', len(bulk)) + text(hashlib.sha256(bulk).hexdigest())))
         assert r.number() == len(bulk)
         result['resume_full_upload'] = True
-        start_count = count()
+        # The scene here belongs to Operations. Sample actual foreground Lua
+        # dispatches, bounded to replies received during an active commit.
+        start_count = c.diagnostics()['logic_count']
         commit = send('install_commit')
         info_id = send('info')
-        scene_id = None
+        diagnostics_id = None
         deadline = time.monotonic() + 45
         t = time.monotonic()
         committed = False
         info_count = 0
-        scene_counts = []
+        logic_counts = []
         events = 0
         info_sent = t
         latencies = []
@@ -174,37 +219,42 @@ def main():
                     latencies.append(time.monotonic() - info_sent)
                     info_count += 1
                     info_id = None
-                    if not scene_id:
-                        scene_id = send('scene')
-                elif ident == scene_id:
-                    match = re.search(b'Count: (\\d+)', payload)
-                    if match:
-                        scene_counts.append(int(match[1]))
-                    scene_id = None
+                    if not diagnostics_id and not committed:
+                        diagnostics_id = send('diagnostics')
+                elif ident == diagnostics_id:
+                    sample = active_logic_count(payload[2:])
+                    if sample is not None:
+                        logic_counts.append(sample)
+                    diagnostics_id = None
             if not committed and info_id is None:
                 info_sent = time.monotonic()
                 info_id = send('info')
-        assert committed and info_count > 0 and scene_counts
+        assert committed and info_count > 0 and logic_counts
         result['commit_seconds'] = time.monotonic() - t
         result['info_during_commit'] = info_count
         result['max_info_latency_seconds'] = max(latencies)
         result['info_latency_seconds'] = latencies
-        result['counter_start_commit'] = start_count
-        result['counter_values_during_commit'] = scene_counts
-        result['lua_advanced_during_commit'] = max(scene_counts) > start_count
+        result['logic_count_before_commit'] = start_count
+        result['logic_counts_during_commit'] = logic_counts
+        result['lua_advanced_during_commit'] = max(logic_counts) > start_count
         assert result['lua_advanced_during_commit']
         settle = time.monotonic() + 2
-        while (info_id or scene_id) and time.monotonic() < settle:
+        while (info_id or diagnostics_id) and time.monotonic() < settle:
             for reply, method, ident, payload in frames():
                 if ident == info_id:
                     info_id = None
-                if ident == scene_id:
-                    scene_id = None
-        assert not info_id and (not scene_id)
+                if ident == diagnostics_id:
+                    diagnostics_id = None
+        assert not info_id and not diagnostics_id
         result['after'] = c.diagnostics()
         result['after_info'] = c.info()
         result['counter_after'] = count()
         assert next((p for p in catalog() if p['id'] == 'test.flint.installcheck'))['version'] == 2
+        c.request('rollback', text('test.flint.installcheck'), timeout=45)
+        assert next(p for p in catalog() if p['id'] == 'test.flint.installcheck')['version'] == 1
+        assert c.info()['active'] == 'test.flint.installcheck'
+        result['counter_after_rollback'] = count()
+        result['restored_version'] = 1
         result['passed'] = True
         save()
     except Exception as e:

@@ -26,7 +26,16 @@ confirms the transition to that same, fully visible menu. A held finger from the
 previous screen or a release on its own cannot trigger a tap. Queue overflow prevents
 the remaining reports from the previous generation from crossing this boundary.
 
-The adapter serves one pointer, captures generation on down, and suppresses held contact after application changes until release. Stationary samples do not generate events. Read/coordinate errors cancel contact; queue saturation retries only cancel with its original generation. Active reads have a minimum 16 ms interval; idle waits for IRQ. An I2C error or three consecutive invalid samples disable the controller until restart. `touch_ready` reports current controller readiness; `CapTouchEvents`/`CapInteractiveUi` describe API support rather than hardware presence.
+The adapter tracks one contact and records the application generation on touch down.
+A stationary finger produces no repeat events. Core cancels the gesture on a read
+error or invalid coordinates. If the queue is full, only `touch_cancel` is retried
+for the original generation. After an application change or a touch error, release
+a held finger before starting another gesture.
+
+Active reads are at least 16 ms apart. The idle controller waits for an interrupt.
+The hardware worker makes [up to three attempts to recover the CST816](../hardware/sensor-service.md)
+after a failure. `touch_ready` becomes `1` after the first valid report and is `0`
+during reset. `CapTouchEvents` and `CapInteractiveUi` describe API support.
 
 Diagnostics count merged reports in `touch_coalesced` and contact-cancelling queue overflows in `touch_overflows`. Under pressure the queue keeps the initial contact and two recent positions for velocity. `touch_max_us` measures the longest Core input pass, including Apps preview preparation.
 

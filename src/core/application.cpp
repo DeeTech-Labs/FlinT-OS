@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hardware/battery_policy.h"
 #include "hardware/peripherals.h"
 #include "input/touch.h"
 #include "sdkconfig.h"
@@ -163,13 +164,8 @@ void appSetup(bool trustReady) {
             uint32_t(std::min<size_t>(available, flint::board::Background.memoryBytes)), 0,
             flint::board::Background.instructionsPerWindow};
     };
-#if FLINT_HAS_BATTERY
-    platform.background_low_energy = [] {
-        flint::AppReply reply;
-        // Cache only: failed/stale/unknown voltage does not invent a low-battery state.
-        return devicePowerStatus("voltage_mv", reply) == flint::Error::ok && reply.numeric &&
-            reply.number > 0 && reply.number < flint::board::BackgroundLowVoltageMv;
-    };
+#if FLINT_BATTERY_ENABLED
+    platform.background_low_energy = deviceBackgroundLowEnergy;
 #endif
 #endif
     platform.diagnostics = [] {
@@ -220,7 +216,9 @@ void appSetup(bool trustReady) {
 #endif
         return values;
     };
+#if FLINT_BATTERY_ENABLED
     platform.power = devicePowerStatus;
+#endif
     platform.sensors = deviceSensorBackend();
 #if FLINT_HAS_RTC
     platform.rtc_read = deviceRtcReadEpoch;

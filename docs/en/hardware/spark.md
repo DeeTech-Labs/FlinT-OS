@@ -72,8 +72,14 @@ The schematics specify different values for R25 in the battery charging circuit 
 on V2.1 and 820 kΩ on V2.2.
 
 The ETA6098 charges the battery autonomously and the ME6217 supplies 3.3 V.
-The firmware measures battery voltage through the ADC. Charge percentage and
-charging status are unavailable. The RST button connects to CHIP_PU.
+The RST button connects to CHIP_PU.
+
+For USB-only power, leave `CONFIG_FLINT_BATTERY_CONNECTED` off (the default).
+On a board with a battery physically connected, enable **Battery connected to the
+board's voltage divider** under **FlinT applications** and rebuild the firmware.
+The firmware cannot detect battery presence automatically. It measures voltage
+for [background service management](sensor-service.md). Charge percentage and
+charging status are unavailable.
 
 ## Module usage
 

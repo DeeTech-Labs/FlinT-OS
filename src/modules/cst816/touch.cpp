@@ -3,6 +3,7 @@
 #include "board/device_touch.h"
 #include "core/bridge.h"
 #include "cst816.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -18,11 +19,14 @@ flint::modules::Cst816 controller;
 flint::input::TouchState state;
 using Raw = flint::hardware::RawTouch;
 flint::hardware::TouchRecords records;
-enum class Acquisition : uint8_t { idle, initializing, pending, reading };
+enum class Acquisition : uint8_t { offline, idle, initializing, pending, reading };
 Acquisition acquisition{};
 bool ready{}, sampling{};
 uint64_t generation{}, nextRead{};
-unsigned invalidSamples{};
+// Only the hardware worker schedules resets. A valid report replenishes the budget.
+constexpr std::array<unsigned, 3> RetryDelayMs{1000, 2000, 4000};
+uint64_t retryAt{UINT64_MAX};
+unsigned retries{}, invalidSamples{};
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 flint::Error post(void *, flint::InputEvent event) {
     return corePostInput(event);
@@ -30,41 +34,69 @@ flint::Error post(void *, flint::InputEvent event) {
 void IRAM_ATTR wake(void *) {
     // Coalesce edges until the worker starts the next transfer, even across worker passes.
     portENTER_CRITICAL_ISR(&lock);
-    const bool notify = acquisition != Acquisition::pending;
-    acquisition = Acquisition::pending;
+    const bool notify = acquisition != Acquisition::offline && acquisition != Acquisition::pending;
+    if (notify)
+        acquisition = Acquisition::pending;
     portEXIT_CRITICAL_ISR(&lock);
     if (notify)
         deviceHardwareWakeFromIsr();
 }
+void stopAndScheduleRetry(uint64_t at, esp_err_t error) {
+    portENTER_CRITICAL(&lock);
+    ready = false;
+    acquisition = Acquisition::offline;
+    portEXIT_CRITICAL(&lock);
+    controller.stop();
+    sampling = false;
+    if (retries < RetryDelayMs.size())
+        retryAt = at + RetryDelayMs[retries++];
+    else
+        ESP_LOGE("cst816", "recovery exhausted: %s", esp_err_to_name(error));
+}
+bool start(uint64_t at) {
+    retryAt = UINT64_MAX;
+    // A null handle would tell the standalone driver to create a second bus.
+    const auto bus = deviceI2cBus();
+    const auto error = bus ? controller.beginAsync(FLINT_TOUCH_CONFIG, wake, nullptr, bus, at)
+                           : ESP_ERR_INVALID_STATE;
+    if (error != ESP_OK) {
+        stopAndScheduleRetry(at, error);
+        return false;
+    }
+    portENTER_CRITICAL(&lock);
+    acquisition = Acquisition::initializing;
+    portEXIT_CRITICAL(&lock);
+    invalidSamples = 0;
+    nextRead = 0;
+    return true;
+}
 } // namespace
 // Hardware-worker entry points never invoke Core or Lua.
 bool touchWorkerBegin() {
-    const auto error = controller.beginAsync(
-        FLINT_TOUCH_CONFIG, wake, nullptr, deviceI2cBus(), uint64_t(esp_timer_get_time() / 1000));
-    portENTER_CRITICAL(&lock);
-    ready = false;
-    acquisition = error == ESP_OK ? Acquisition::initializing : Acquisition::idle;
-    portEXIT_CRITICAL(&lock);
-    sampling = false;
-    nextRead = 0;
-    return error == ESP_OK;
+    return start(uint64_t(esp_timer_get_time() / 1000));
 }
 void touchWorkerInterrupt() {
     if (controller.ready())
         sampling = true;
 }
 uint64_t touchWorkerNextWake() {
+    if (retryAt != UINT64_MAX)
+        return retryAt;
     return sampling ? nextRead : controller.nextInitWake();
 }
 void touchWorkerMaintain(uint64_t at) {
+    if (retryAt != UINT64_MAX) {
+        if (at >= retryAt)
+            start(at);
+        return;
+    }
     if (controller.nextInitWake() != UINT64_MAX) {
-        if (at >= controller.nextInitWake()) {
-            const auto error = controller.maintainInit(at);
-            portENTER_CRITICAL(&lock);
-            ready = controller.ready();
-            if (error != ESP_OK)
-                acquisition = Acquisition::idle;
-            portEXIT_CRITICAL(&lock);
+        if (at < controller.nextInitWake())
+            return;
+        const auto error = controller.maintainInit(at);
+        if (error != ESP_OK) {
+            stopAndScheduleRetry(at, error);
+            return;
         }
         if (!controller.ready())
             return;
@@ -83,21 +115,21 @@ void touchWorkerMaintain(uint64_t at) {
     const bool valid = error == ESP_OK && (!sample.down || FLINT_TOUCH_TRANSFORM.map(x, y));
     portENTER_CRITICAL(&lock);
     records.push({at, acquisitionGeneration, x, y, valid, sample.down});
+    if (valid)
+        ready = true;
     if (acquisition == Acquisition::reading)
         acquisition = Acquisition::idle; // Preserve an IRQ received during the transfer.
     portEXIT_CRITICAL(&lock);
-    coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
+    if (valid)
+        retries = 0;
     invalidSamples = valid ? 0 : invalidSamples + 1;
-    if ((error != ESP_OK && error != ESP_ERR_INVALID_RESPONSE) || invalidSamples >= 3) {
-        controller.stop();
-        sampling = false;
-        portENTER_CRITICAL(&lock);
-        ready = false;
-        portEXIT_CRITICAL(&lock);
-    } else
+    if ((error != ESP_OK && error != ESP_ERR_INVALID_RESPONSE) || invalidSamples >= 3)
+        stopAndScheduleRetry(at, error == ESP_OK ? ESP_ERR_INVALID_RESPONSE : error);
+    else
         sampling = sample.down || !valid;
     // Retain the earliest read time across idle IRQs without polling an idle controller.
     nextRead = at + 16;
+    coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
 }
 bool touchBegin() {
     return touchReady();
@@ -109,12 +141,15 @@ bool touchReady() {
     return value;
 }
 bool touchBusy() {
-    if (state.busy())
-        return true;
     portENTER_CRITICAL(&lock);
-    const bool busy = acquisition != Acquisition::idle || !records.empty();
+    const auto phase = acquisition;
+    const bool queued = !records.empty();
     portEXIT_CRITICAL(&lock);
-    return busy;
+    // A cancelled contact stays suppressed until release, even across reset. It must
+    // not prevent idle work while the controller is offline.
+    if (phase == Acquisition::offline)
+        return queued || state.pending();
+    return queued || phase != Acquisition::idle || state.busy();
 }
 TouchQueueStats touchQueueStats() {
     portENTER_CRITICAL(&lock);

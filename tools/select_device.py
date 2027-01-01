@@ -410,6 +410,7 @@ def cmd_generate(device_arg: str, *, quiet: bool, build_dir: Path = DEFAULT_BUIL
     data, config, sources, requires = load_device(settings)
     inputs = generated_headers(profile, config)
     cmake = '# Generated from device.toml. Do not edit.\nset(FLINT_DEVICE_IDF_TARGET "esp32s3")\n'
+    cmake += f'set(FLINT_DEVICE_ID "{selected}")\n'
     for name, values in (("FLINT_MODULE_SOURCES", sources), ("FLINT_MODULE_IDF_REQUIRES", requires)):
         cmake += f"set({name}\n" + "".join(f'    "{value}"\n' for value in values) + ")\n"
     inputs["device.cmake"] = cmake

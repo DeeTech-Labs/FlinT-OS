@@ -2,7 +2,7 @@
 
 # BLE lifecycle
 
-Сохранённая `ble_enabled` управляет радио независимо от согласий Companion. Отсутствующее значение мигрирует в `1`; `0` выключает advertising и соединения. Плата не имеет кнопок/touch: включение после выключения выполняется через USB. Bond keys в NVS не стираются. Settings ACK означает принятие persistent политики; actual `ble_state`, `ble_transition_active` и `ble_lifecycle_error` описывают аппаратный переход.
+Сохранённая `ble_enabled` управляет радио независимо от согласий Companion. Отсутствующее значение мигрирует в `1`; `0` выключает advertising и соединения. На Spark можно снова включить Bluetooth на сенсорном экране в «Настройках» или через USB. Bond keys в NVS не стираются. Settings ACK означает принятие persistent политики; actual `ble_state`, `ble_transition_active` и `ble_lifecycle_error` описывают аппаратный переход.
 
 Владелец Core управляет намерением и завершением сессий. Start/stop выполняется временной задачей `ble_policy` со стеком 4096 байт, поскольку vendor `nimble_port_stop` ожидает host task без ограниченного timeout; Core/PackageManager этой задаче недоступны. После выхода host из `nimble_port_run` worker удаляет его через `nimble_port_freertos_deinit`, затем деинициализирует controller/host и освобождает RX queue. Новые задачи не остаются после перехода; обычное idle-обслуживание не добавлено. Ошибки перехода видны в диагностике и автоматически бесконечно не повторяются.
 

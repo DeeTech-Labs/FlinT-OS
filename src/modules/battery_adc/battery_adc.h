@@ -2,13 +2,14 @@
 
 /**
  * @brief Измерение напряжения аккумулятора через делитель и ADC1 ESP32-S3.
- * Включение: [modules.battery_adc] с pins.adc и divider=[numerator, denominator].
+ * Включение в OS требует [modules.battery_adc] с pins.adc и divider=[numerator, denominator]
+ * и CONFIG_FLINT_BATTERY_CONNECTED=y при физически подключённом аккумуляторе.
  * begin(gpio, 3, 1) настраивает ADC и аппаратную curve-fitting калибровку;
  * millivolts(value) усредняет 8 измерений и возвращает напряжение батареи в мВ.
  * Пример: int mv{}; const auto error = battery.millivolts(mv);
  * Без калибровки или при насыщении ADC возвращается ошибка, выдуманного процента нет.
- * Объект владеет ADC unit/calibration и освобождает их в деструкторе. Один владелец,
- * вызовы из задачи Core, не из ISR. В OS чтение: system.power.status("voltage_mv").
+ * Объект освобождает ADC и ресурсы калибровки в деструкторе. Драйвером владеет задача
+ * периферии. Core обслуживает запросы system.power.status("voltage_mv") из кэша.
  */
 
 #include "esp_adc/adc_cali_scheme.h"

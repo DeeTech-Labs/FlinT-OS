@@ -24,7 +24,7 @@ uint8_t chip = 0xb5;
 std::array<uint8_t, 5> contact{};
 unsigned reports{}, notifications{};
 bool irqPending{}, irqDuringRead{}, drainDuringRead{};
-bool queueFull{};
+bool queueFull{}, busAvailable{true};
 uint64_t generation{};
 uint64_t launcherPrevious{}, launcherAt{};
 std::vector<flint::InputEvent> events;
@@ -135,7 +135,7 @@ esp_err_t gpio_isr_handler_remove(gpio_num_t) {
 }
 
 i2c_master_bus_handle_t deviceI2cBus() {
-    return &buses;
+    return busAvailable ? &buses : nullptr;
 }
 void deviceHardwareWakeFromIsr() {
     ++notifications;
@@ -326,19 +326,95 @@ static void checkLauncherTouch(Reports &report) {
     launcherPrevious = 0;
 }
 
+static void startRetry(uint64_t at) {
+    CHECK(!touchReady() && touchWorkerNextWake() == at);
+    CHECK(!handlers && !devices && !buses);
+    const auto before = operation;
+    touchWorkerInterrupt(); // A late IRQ must not bypass the recovery deadline.
+    serviceTouch(at - 1);
+    CHECK(operation == before && touchWorkerNextWake() == at);
+    serviceTouch(at);
+    CHECK(touchBusy() && !touchReady() && devices == 1 && !buses && !handlers);
+    CHECK(touchWorkerNextWake() == at + 10);
+    serviceTouch(at + 10);
+    CHECK(touchWorkerNextWake() == at + 210);
+}
+
+static void checkRecovery(Reports report) {
+    using flint::InputKind;
+    events.clear();
+    report(down);
+    touchMaintain();
+    const auto failedAt = report.at;
+    failAt = operation + 1;
+    report(moved);
+    queueFull = true;
+    touchMaintain();
+    CHECK(events.size() == 1 && touchBusy() && touchNextWake() == 0);
+    queueFull = false;
+    touchMaintain();
+    CHECK(events.size() == 2 && events.back().kind == InputKind::touch_cancel);
+    CHECK(!touchBusy() && touchNextWake() == UINT64_MAX);
+
+    startRetry(failedAt + 1000);
+    ++generation;
+    touchPublishGeneration();
+    serviceTouch(failedAt + 1210); // Finger still held after the reset.
+    CHECK(touchReady() && devices == 1 && handlers == 1 && !buses);
+    touchMaintain();
+    CHECK(touchBusy() && events.size() == 2);
+    report.at = failedAt + 1226;
+    report(idle);
+    report(down);
+    report(idle);
+    touchMaintain();
+    CHECK(events.size() == 4 && events[2].kind == InputKind::touch_down);
+    CHECK(events[2].generation == generation && events[3].kind == InputKind::touch_up);
+    CHECK(!touchBusy() && touchWorkerNextWake() == UINT64_MAX);
+
+    // Three malformed reports stop acquisition. A successful ID check alone must
+    // not replenish the retry budget if the reports remain malformed.
+    report(down);
+    report(invalid);
+    report(invalid);
+    CHECK(touchReady());
+    report(invalid);
+    touchMaintain();
+    CHECK(events.size() == 6 && events.back().kind == InputKind::touch_cancel);
+    auto lastFailure = report.at - 16;
+    for (const auto delay : {1000, 2000, 4000}) {
+        startRetry(lastFailure + delay);
+        report.at = lastFailure + delay + 210;
+        report(invalid);
+        CHECK(!touchReady());
+        report(invalid);
+        report(invalid);
+        lastFailure = report.at - 16;
+    }
+    touchMaintain();
+    CHECK(events.size() == 6 && !touchBusy() && !touchReady());
+    CHECK(!buses && !handlers && !devices && touchWorkerNextWake() == UINT64_MAX);
+    const auto before = operation;
+    serviceTouch(lastFailure + 60000);
+    CHECK(operation == before && touchWorkerNextWake() == UINT64_MAX);
+}
+
 static void checkFirstGesture() {
     using flint::InputKind;
     contact = {};
+    busAvailable = false;
+    CHECK(!touchWorkerBegin()); // Never create a private bus on the shared pins.
+    const auto first = touchWorkerNextWake();
+    CHECK(first != UINT64_MAX && !touchBusy() && !buses);
+    busAvailable = true;
+    failAt = operation + 1; // Device registration fails.
+    serviceTouch(first);
+    startRetry(first + 2000);
     chip = 0;
-    CHECK(touchWorkerBegin());
-    CHECK(touchBusy());
-    serviceTouch(touchWorkerNextWake());
-    serviceTouch(touchWorkerNextWake());
+    serviceTouch(first + 2210); // The controller returns an invalid chip ID.
     CHECK(!touchReady() && !touchBusy());
     chip = 0xb5;
-    CHECK(touchWorkerBegin());
-    serviceTouch(touchWorkerNextWake());
-    CHECK(touchBusy());
+    startRetry(first + 6210);
     const auto readyAt = touchWorkerNextWake();
     serviceTouch(readyAt); // Initial idle read before Core launches its first runtime.
     CHECK(touchReady() && touchWorkerNextWake() == UINT64_MAX);
@@ -402,6 +478,7 @@ static void checkFirstGesture() {
     touchMaintain();
     CHECK(!touchBusy() && events.back().kind == InputKind::touch_cancel);
     checkIrqRate(report.at + 500);
+    checkRecovery({report.at + 1000});
 }
 
 int main() {

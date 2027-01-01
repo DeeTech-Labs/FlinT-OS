@@ -9,6 +9,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Spark leaves the battery ADC off by default. Enable `CONFIG_FLINT_BATTERY_CONNECTED` only with a connected battery. When enabled, a missing or stale voltage reading keeps the last service power decision until a fresh sample arrives.
+- The USB installation check now verifies rejection and retry of a corrupted transfer and exercises both unavailable and successful rollback. The JSON report records foreground Lua dispatches while Operations covers the app.
+- Check the linked Spark ELF for Wi-Fi driver code before generating firmware. The build fails if it finds driver functions or cannot verify the symbols. USB and BLE remain available.
 - Speed up the swipe from the watch face to Apps on Spark. Pin IgniteSDK `f73d57a` to reuse compiled launcher code and shorten the transition. Send fewer pixels across SPI by keeping moving edges separate from labels.
 - Prepare the built-in Apps preview while Spark is idle with IgniteSDK `b214d7a`. Repaint just the icon region when the final launcher scene matches the visible preview.
 - Prepare the first two Apps icons between frames on Spark with IgniteSDK `fb80cbf`. Defer each check while touch, input or scheduled work needs attention.
@@ -62,6 +65,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Keep the running app across Python Companion reconnects on Spark over Linux USB. The Lua board check waits for the installation notice to close, refuses occupied test IDs and removes the packages it creates even when a test fails.
+- Pin IgniteSDK `6534eb5` so an invalid RTC prompts for synchronization, small manual brightness adjustments take effect, app updates repaint changed resources and package rollback, recovery and service cleanup report accurate results. Explicit cancellation releases upload space. Disconnected transfers can still resume.
+- Recover Spark touch input after transient startup or read failures. Cancel interrupted gestures and retry CST816 initialization up to three times without resetting the shared I2C bus, RTC or IMU.
 - Limit active CST816 readings to one per 16 ms. Contact state changes wake the hardware worker, and repeated interrupts leave the next read deadline intact.
 - Keep the first gesture after startup or an application change, even when the touch controller reported an idle sample in the previous screen. A held contact still cannot cross application boundaries.
 - Deliver IPC messages queued during a service pause or immediately after resume, including the low-energy exit notification.

@@ -4,6 +4,13 @@ menu "FlinT applications"
         default n
         help
             Uses the Lua source selection and limits from the pinned IgniteSDK.
+    config FLINT_BATTERY_CONNECTED
+        bool "Battery connected to the board's voltage divider"
+        default n
+        help
+            Enable only with a battery physically connected on a board with
+            a battery ADC. Leave off for USB-only operation. This enables
+            voltage sampling and the background service low-voltage policy.
     config FLINT_INTERNAL_MEMORY_RESERVE
         int "Internal RAM reserve for DMA, transport peaks and recovery (bytes)"
         range 16384 131072

@@ -5,9 +5,10 @@ The OS backend transports bounded desired snapshots and one latest sample per so
 (up to16). Slow processing coalesces samples without memory growth. The worker never runs
 Lua or reads Core state; it only notifies the owner task that transport data is available.
 
-One conditional FreeRTOS worker owns all I2C, including touch/RTC, and battery ADC.
-Without these configured modules its task and mailbox/cache are compiled out. The `flint_spark`
-profile enables the CST816, QMI8658, PCF85063 and battery ADC.
+One FreeRTOS worker owns all I2C, including touch/RTC, and samples battery voltage
+when a battery is connected and monitoring is enabled. With both I2C and battery
+monitoring disabled, the build omits the task, mailbox and cache. The `flint_spark`
+profile enables the CST816, QMI8658 and PCF85063.
 The catalog comes from configuration; public sensor handles/chip ID checks start on demand.
 
 CST816 reset uses 10 ms and 200 ms delays. Contact changes wake the worker via GPIO14
@@ -16,6 +17,13 @@ interrupts. The worker services touch between I2C transfers with a 5 ms timeout 
 Core drains up to 16 records per pass. Under pressure the queue merges intermediate
 motion from the same contact. Overflow cancels the gesture. A finger held across an
 application change must be released before starting a new gesture.
+
+After an initialization or I2C transfer failure or three consecutive invalid reports,
+the worker removes the CST816 interrupt handler and releases only its I2C device handle.
+The shared bus, RTC and IMU remain intact. The worker retries CST816 initialization
+after delays of 1, 2 and 4 seconds following successive failures. It can service other
+devices during these delays and reset intervals. The first valid report restores the
+retry budget. If all three attempts fail, touch stays disabled until the watch restarts.
 
 BMP/BME: forced12ms conversions then sleep, minimum1000ms/default5000ms; Bosch init uses
 one transaction per worker turn. VEML7700: minimum500ms/default1000ms, gain1/8,100ms
@@ -31,8 +39,15 @@ deadline. Failures stop drivers. Recovery increments source generation and publi
 to invalidate old good cache. Up to3 attempts before a valid sample use2/4s backoff; then
 a new explicit refresh enables another cycle. Reading never renews sample timestamps.
 
-Battery ADC uses a30s system cache. power keys: voltage_mv,age_ms,measured_at_ms,status;
-failed or older-than90s voltage is unavailable. RTC UTC cache extrapolates from monotonic
+Battery monitoring defaults to off. Without the `battery_adc` module or without
+`CONFIG_FLINT_BATTERY_CONNECTED=y`, the firmware skips ADC initialization and
+`power` requests return `not_supported`. With monitoring enabled, the worker samples
+the ADC every 30 seconds. A failed reading, zero voltage or a sample older than
+90 seconds makes `voltage_mv` return `source_unavailable`. The `status` field is
+`valid`, `failed` or `stale`. The `age_ms` and `measured_at_ms` fields refer to the
+last successful sample and remain unavailable until the first one.
+
+The RTC UTC cache extrapolates from monotonic
 time without Core-side I2C. One asynchronous pending write uses a token. Its verified readback
 updates the UTC cache before completion is visible to Core. Oscillator-stop and malformed BCD fail.
 
@@ -91,11 +106,11 @@ headroom. Existing VMs already consume free heap; the separate total policy boun
 services' declared memory. PSRAM is not advertised as additional internal service memory.
 Two live VMs still require validation under BLE/UI/Flash load.
 
-When battery ADC is configured, low-energy policy reads fresh cached voltage_mv only.
-The default3400mV threshold is configurable as background.low_voltage_mv. It is a conservative
-voltage policy, not SOC percentage or remaining-runtime estimation. Failed/stale/unknown
-voltage does not imply low energy. No battery module means no callback. Core owns energy
-pause/resume and reasons.
+With battery monitoring enabled, Core pauses background services when a fresh
+reading falls below `background.low_voltage_mv` (3400 mV on Spark). Until the first
+valid reading, this policy imposes no restriction. A failed or stale sample preserves
+the previous decision. Core needs a fresh reading at or above the threshold to lift
+the restriction. Disabling battery monitoring also disables this policy.
 
 The factory Services app shows actual service rows, three per page, state/reason and
 state-dependent Start/Stop, Pause/Resume, Auto and Revoke controls. Actions execute only on

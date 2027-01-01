@@ -1,2 +1,2 @@
 #pragma once
-#define ESP_LOGE(...) ((void)0)
+#include "../idf/esp_log.h"

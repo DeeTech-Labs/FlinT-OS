@@ -24,7 +24,10 @@ public:
         if (!visible()) {
             if (event.kind == InputKind::press && event.value == 1)
                 wake_ = true;
-            return event.kind == InputKind::touch_cancel;
+            // During repaint, finish a press already accepted by Core.
+            // ButtonState never emits release for a wake-only press.
+            return event.kind == InputKind::touch_cancel ||
+                (refresh_ && event.kind == InputKind::release);
         }
         if (event.kind != InputKind::touch_cancel)
             activity_ = true;

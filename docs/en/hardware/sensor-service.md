@@ -47,9 +47,20 @@ the ADC every 30 seconds. A failed reading, zero voltage or a sample older than
 `valid`, `failed` or `stale`. The `age_ms` and `measured_at_ms` fields refer to the
 last successful sample and remain unavailable until the first one.
 
-The RTC UTC cache extrapolates from monotonic
-time without Core-side I2C. One asynchronous pending write uses a token. Its verified readback
-updates the UTC cache before completion is visible to Core. Oscillator-stop and malformed BCD fail.
+The worker polls the PCF85063 every 30 seconds. After an initialization or
+read failure, it retries after 100, 500 and 2000 ms, then resumes the 30-second
+interval. A successful reading resets the retry budget. The first valid sample
+after startup or a failure wakes Core even when the display is off. Routine
+refreshes do not wake Core. The clock awaits synchronization until it has a
+trusted time. Oscillator stop, malformed BCD and out-of-range dates invalidate
+a reading. A stored timestamp cannot replace the RTC reading.
+
+Core uses the cached UTC and monotonic time without accessing I2C.
+A `time_set` request bypasses the polling schedule. While the write is pending,
+a second request is rejected and late readings of the previous time are ignored.
+The worker verifies the write by reading it back before notifying Core.
+If the write fails, Core keeps the synchronized time. The RTC cache remains
+unavailable until a successful sync during this boot.
 
 PWM remains Core-owned. Beep limits:5s continuous,100ms between commands, quiet time at
 least the previous burst, mute defaultfalse persisted by Core. Repeated commands cannot

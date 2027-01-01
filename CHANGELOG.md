@@ -67,6 +67,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Wake Core when Spark first receives valid RTC time after startup or a failed read. Retry transient RTC failures and discard old readings during time synchronization.
 - Hold the Spark backlight continuously high at 100% brightness. Only intermediate levels use PWM. The dedicated backlight timer pauses at either endpoint.
 - Keep the running app across Python Companion reconnects on Spark over Linux USB. The Lua board check waits for the installation notice to close, refuses occupied test IDs and removes the packages it creates even when a test fails.
 - Pin IgniteSDK `6534eb5` so an invalid RTC prompts for synchronization, small manual brightness adjustments take effect, app updates repaint changed resources and package rollback, recovery and service cleanup report accurate results. Explicit cancellation releases upload space. Disconnected transfers can still resume.

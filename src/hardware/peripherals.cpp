@@ -115,12 +115,13 @@ struct Schedule {
     uint64_t failedRefresh{};
 };
 std::array<Schedule, 5> schedules{};
-std::tm rtcCache{}, rtcDesired{};
-esp_err_t rtcStatus = ESP_ERR_INVALID_STATE;
-bool rtcSetPending{}, rtcWriting{};
-uint64_t rtcTicket{}, rtcCompleted{}, rtcAt{};
+#if FLINT_HAS_RTC
+flint::hardware::RtcCache rtcCache;
+std::tm rtcDesired{};
+bool rtcSetPending{};
+uint64_t rtcTicket{}, rtcCompleted{};
 esp_err_t rtcWriteStatus = ESP_ERR_INVALID_STATE;
-uint64_t rtcNext{};
+#endif
 #if FLINT_BATTERY_ENABLED
 flint::hardware::BatteryPolicy batteryPolicy(flint::board::BackgroundLowVoltageMv);
 uint64_t batteryNext{};
@@ -295,6 +296,10 @@ void workerRun(void *) {
 #if FLINT_HAS_I2C
     deviceI2cWorkerHooks(serviceTouch, [] { return uint64_t(esp_timer_get_time()); });
 #endif
+#if FLINT_HAS_RTC
+    flint::hardware::RtcSchedule rtcSchedule;
+    const auto beginRtc = [] { return rtc.begin(deviceI2cBus(), FLINT_RTC_ADDRESS); };
+#endif
     unsigned initStage{};
     uint64_t wakeTarget = UINT64_MAX;
     for (;;) {
@@ -315,7 +320,10 @@ void workerRun(void *) {
         if (initStage < 1 + FLINT_BATTERY_ENABLED) {
             if (initStage++ == 0) {
 #if FLINT_HAS_RTC
-                report("rtc", rtc.begin(deviceI2cBus(), FLINT_RTC_ADDRESS));
+                const auto status = beginRtc();
+                report("rtc", status);
+                if (status != ESP_OK)
+                    rtcSchedule.finish(now(), status);
 #endif
             } else {
 #if FLINT_BATTERY_ENABLED
@@ -332,35 +340,28 @@ void workerRun(void *) {
             desired = mailbox.desired;
             mailbox.changed = false;
         }
+#if FLINT_HAS_RTC
         const bool setRtc = rtcSetPending;
         const auto requestedRtc = rtcDesired;
         const auto rtcWriteTicket = rtcTicket;
         rtcSetPending = false;
+#endif
         portEXIT_CRITICAL(&mailboxLock);
-        (void)setRtc;
-        (void)requestedRtc;
-        (void)rtcWriteTicket;
 #if FLINT_HAS_RTC
         const auto rtcCycle = flint::hardware::serviceRtc(
-            rtc, at, rtcNext, setRtc ? &requestedRtc : nullptr, now);
-        rtcNext = rtcCycle.next;
-        if (setRtc || rtcCycle.read) {
+            rtc, at, rtcSchedule, setRtc ? &requestedRtc : nullptr, now, beginRtc);
+        if (rtcCycle.read) {
             portENTER_CRITICAL(&mailboxLock);
-            if (rtcCycle.read) {
-                rtcCache = rtcCycle.sample;
-                rtcStatus = rtcCycle.readStatus;
-                rtcAt = rtcCycle.sampledAt;
-            }
+            const bool wake = rtcCache.publish(rtcCycle, setRtc);
             if (setRtc) {
                 rtcWriteStatus = rtcCycle.writeStatus;
                 rtcCompleted = rtcWriteTicket;
-                rtcWriting = false;
             }
             portEXIT_CRITICAL(&mailboxLock);
+            if (wake)
+                coreWake(CoreWakeWork);
         }
-        if (setRtc)
-            coreWake(CoreWakeWork);
-        next = std::min(next, rtcNext);
+        next = std::min(next, rtcSchedule.next);
 #endif
 #if FLINT_BATTERY_ENABLED
         if (at >= batteryNext) {
@@ -814,14 +815,9 @@ esp_err_t deviceSetMuted(bool value) {
 flint::Error deviceRtcReadEpoch(uint64_t &epoch) {
 #if FLINT_HAS_RTC
     portENTER_CRITICAL(&mailboxLock);
-    const auto value = rtcCache;
-    const auto error = rtcStatus;
-    const auto at = rtcAt;
+    const auto snapshot = rtcCache;
     portEXIT_CRITICAL(&mailboxLock);
-    if (error != ESP_OK)
-        return flint::Error::source_unavailable;
-    epoch = flint::hardware::rtcToEpoch(value) + (now() - at) / 1000;
-    return flint::Error::ok;
+    return snapshot.read(now(), epoch) ? flint::Error::ok : flint::Error::source_unavailable;
 #else
     (void)epoch;
     return flint::Error::not_supported;
@@ -830,18 +826,18 @@ flint::Error deviceRtcReadEpoch(uint64_t &epoch) {
 flint::Error deviceRtcRequest(uint64_t epoch, uint64_t &token) {
 #if FLINT_HAS_RTC
     std::tm utc{};
-    if (!flint::hardware::rtcFromEpoch(epoch, utc))
+    if (epoch < flint::hardware::MinRtcEpoch || !flint::hardware::rtcFromEpoch(epoch, utc))
         return flint::Error::invalid_argument;
     if (!worker)
         return flint::Error::source_unavailable;
     portENTER_CRITICAL(&mailboxLock);
-    if (rtcWriting) {
+    if (!rtcCache.beginWrite()) {
         portEXIT_CRITICAL(&mailboxLock);
         return flint::Error::invalid_state;
     }
     token = ++rtcTicket;
     rtcDesired = utc;
-    rtcSetPending = rtcWriting = true;
+    rtcSetPending = true;
     portEXIT_CRITICAL(&mailboxLock);
     wakeWorker();
     return flint::Error::ok;

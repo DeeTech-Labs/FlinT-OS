@@ -75,6 +75,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Open the Events guides and other SDK documentation at the pinned revision on GitHub. Check the destinations and anchors locally even when the submodule is initialized.
 - Correct the device guide to show how to turn Bluetooth back on in Spark Settings or through Flare over USB. Match the service, clock and recovery instructions to the controls in both languages.
 - Deliver the matching PWR or BOOT release when Spark recovers from a backlight failure during a press. A press that only wakes the screen still sends no button events to the app.
 - Verify recovery to the selected clock and component in the USB Lua smoke test, including watch faces that keep their own Lua VM. The test also checks that the saved clock and the original foreground app are preserved.

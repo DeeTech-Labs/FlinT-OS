@@ -45,7 +45,7 @@ task на каждый датчик и не вызывает Lua. Touch прио
 sleep/shutdown; reset меняет source generation, timestamps не обновляются чтением cache.
 Flash может задержать даже worker: фиксируйте gaps/jitter/missed deadlines, не обещайте RT.
 [Policy, RTC/brightness/battery/buttons/beep](../hardware/sensor-service.md),
-[канонический Broker contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/SENSORS.md).
+[канонический Broker contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c9ff0abcd888ce076ba515441dd678212dbff64d/docs/ru/SENSORS.md).
 
 ## Добавить системного потребителя или policy
 
@@ -54,7 +54,7 @@ Flash может задержать даже worker: фиксируйте gaps/j
 largest block и reserve, model `[background]`; не подменяйте internal/DMA memory PSRAM.
 Permission checks остаются в SDK Core; hardware worker не выдаёт grants.
 Low-voltage policy использует fresh cached voltage, не SOC/charging. Background callbacks
-не должны рендерить/включать дисплей. [SDK scheduler](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/main/docs/ru/PLATFORM-GUIDE.md).
+не должны рендерить/включать дисплей. [SDK scheduler](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c9ff0abcd888ce076ba515441dd678212dbff64d/docs/ru/PLATFORM-GUIDE.md).
 
 ## Проверить результат
 

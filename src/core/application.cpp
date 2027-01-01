@@ -32,7 +32,7 @@ static constexpr bool BleSupported = false;
 #endif
 static std::unique_ptr<flint::Core> core;
 #if FLINT_DISPLAY_IDLE
-static flint::firmware::DisplayIdle displayIdle;
+static flint::firmware::DisplayIdle displayIdle([] { return core->reducedMotion(); });
 static bool pairingVisible{}, idleAvailable{}, inputActive = true;
 static void syncDisplayInput() {
     if (inputActive == displayIdle.visible())
@@ -80,6 +80,10 @@ std::optional<flint::Frame> coreRequest(const flint::Frame &frame, flint::Sessio
     ++counters.requests;
     if (reply && (reply->payload.size() < 2 || flint::u16(reply->payload.data())))
         ++counters.requestErrors;
+#if FLINT_DISPLAY_IDLE
+    else if (reply && frame.method == flint::Method::settings_set)
+        displayIdle.settingsChanged();
+#endif
     counters.maxRequestUs = std::max(counters.maxRequestUs, uint64_t(esp_timer_get_time() - start));
     return reply;
 }
@@ -262,6 +266,7 @@ void appSetup(bool trustReady) {
     platform.sensors = deviceSensorBackend();
 #if FLINT_HAS_RTC
     platform.rtc_read = deviceRtcReadEpoch;
+    platform.rtc_wakes_core = true;
     platform.rtc_set = deviceRtcRequest;
     platform.rtc_result = deviceRtcResult;
 #endif
@@ -399,7 +404,7 @@ void appLoop() {
     busy |= touchBusy();
 #endif
     const bool render = displayIdle.render(dirty, core->platform().monotonic(),
-        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible);
+        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging());
     syncDisplayInput();
 #else
     const bool render = dirty;

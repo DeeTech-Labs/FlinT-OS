@@ -2,15 +2,17 @@
 
 # Base applications and touch navigation
 
-Clock is declarative. It refreshes once a minute by default. With Settings → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. One or two apps use a full row each. Up to four apps fit in two columns. Swipe up for additional rows. An unpaired last tile spans both columns.
+Clock is declarative. It refreshes once a minute by default. With Settings → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. Apps shows four rows. Tap a row to launch it. Scroll vertically and tap the screen to stop scrolling. Swipe right to return to the watchface. The list reserves the bottom 8 px for Home.
+
+Swipe down from the top of the watchface to adjust brightness and sound. Start in the top 28 pixels and move down at least 48 pixels. Open **Apps → Watch faces** to preview or select an installed face. Each face is a separate Ignite package. The launcher lists only app components. Holding still for 600 ms on a watchface opens the same chooser. On scripted faces, hold the right edge. Moving more than 8 pixels before the hold triggers cancels it.
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
 Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](../../../platform/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
-In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen dims two seconds before turning off. While it is visible, a touch or button restores brightness and performs its usual action.
+In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
 
-To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison request wakes the display automatically. [How screen timeout works](display.md).
+To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison or alarm wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
 
 Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. With `reduce_motion=1`, Apps opens on release without moving the clock. The list scrolls without overscroll or inertia and the boot mark appears immediately.
 

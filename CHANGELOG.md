@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Changed
+- Integrate the full-screen app list, Watch faces chooser, quick settings and alarms with IgniteSDK `4a051c3`. Rebuild the application and factory image together. A muted alarm still wakes the display. Read reduced motion from Core and use event-driven RTC recovery on Spark.
 - Pin IgniteSDK `9f604a7` for the screen timeout setting in Settings and the authenticated Companion API. The default is 15 seconds.
 - Spark leaves the battery ADC off by default. Enable `CONFIG_FLINT_BATTERY_CONNECTED` only with a connected battery. When enabled, a missing or stale voltage reading keeps the last service power decision until a fresh sample arrives.
 - The USB installation check now verifies rejection and retry of a corrupted transfer and exercises both unavailable and successful rollback. The JSON report records foreground Lua dispatches while Operations covers the app.
@@ -51,7 +52,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Reduce SPI validation code in IRAM by omitting detailed ESP-IDF check-macro messages only in `esp_driver_spi`; retain argument checks, error returns, assertions and FlinT error handling.
 
 ### Added
-- Spark dims two seconds before the [configured screen timeout](docs/en/architecture/input-and-system-ui.md) and turns off the panel output and backlight. PWR wakes the screen without activating the app. A failed wake transfer retries the full scene up to three times, even on a static watchface. Pairing prompts wake it automatically. Core, USB and BLE stay active. Build firmware and factory packages together with an IgniteSDK revision supporting `screen_timeout_s`.
+- Spark fades the backlight over 280 ms starting two seconds before the [configured screen timeout](docs/en/architecture/input-and-system-ui.md) and turns off the panel output and backlight. Reduced motion dims in one step. Input immediately restores brightness. A failed PWM update preserves the last accepted brightness for recovery. PWR wakes the screen without activating the app. A failed wake transfer retries the full scene up to three times, even on a static watchface. Pairing prompts wake it automatically. Core, USB and BLE stay active. Build firmware and factory packages together with an IgniteSDK revision supporting `screen_timeout_s`.
 - Cooperative background-service admission using live internal heap, a model-wide memory/CPU pool, low-voltage pause policy and a factory Services screen for offline start/stop/pause/autostart/revoke. Spark limits are provisional until physical measurements.
 - System battery-voltage freshness, verified asynchronous RTC write/readback, debounced focused buttons, muted/rate-limited buzzer control and diagnostic scheduling counters.
 - Add shared-I2C QMI8658C/PCF85063A drivers, calibrated battery ADC, PWM backlight/buzzer and GPIO power/buttons.

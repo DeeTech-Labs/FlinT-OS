@@ -1,4 +1,5 @@
 #include "display/display.h"
+#include "board/device_background.h"
 #include "board/device_config.h"
 #include "display/idle.h"
 #include "driver/gpio.h"
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #define CHECK(condition)                                                                           \
@@ -709,6 +711,11 @@ void settingsTests(const char *temp, const char *factory) {
         platform.monotonic = [&] { return now; };
         platform.brightness_apply = displayBrightness;
         platform.system_ui = true;
+        platform.require_factory = true;
+        platform.read_only_factory = true;
+        platform.rename_open_files = false;
+        platform.background = board::Background;
+        platform.microseconds = [&] { return now * 1000; };
         platform.mute_apply = [](bool) { return Error::ok; };
         platform.beep = [](unsigned, unsigned) {
             CHECK(false); // A muted alarm still needs its visible system prompt.
@@ -770,6 +777,7 @@ void settingsTests(const char *temp, const char *factory) {
             for (auto kind : {InputKind::touch_down, InputKind::touch_up}) {
                 CHECK(core.postInput({kind, 0, core.runtime().generation(), x, y, 0, now}) == Error::ok);
                 core.tick();
+                CHECK(core.lastLogicError() == Error::ok);
             }
         };
         tap(80, 80);
@@ -832,6 +840,72 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(!core.alarmRinging() && core.runtime().generation() == clockGeneration);
         CHECK(!idle.render(false, now, 5, true, false, false));
         CHECK(idle.nextWake() == now + 3000);
+
+        // Discover the actual row. Directory order differs between host and LittleFS.
+        int32_t packages = 0, rows = 0, events = -1;
+        core.packages().visit([&](const Installed &installed) {
+            CHECK(installed.factory);
+            ++packages;
+            for (const auto &component : installed.manifest.components) {
+                if (!launcherApp(installed, component))
+                    continue;
+                if (installed.manifest.id == "system.calendar") {
+                    CHECK(events == -1 && component.id == "main");
+                    events = rows;
+                }
+                ++rows;
+            }
+            return true;
+        });
+        CHECK(packages == 14 && rows == 6 && events >= 0);
+        set("reduce_motion", "1");
+        CHECK(core.launch("system.launcher", "main") == Error::ok);
+        core.tick();
+        CHECK(
+            core.postInput({InputKind::rotate, events, core.runtime().generation()}) == Error::ok);
+        core.tick();
+        CHECK(core.scene(scene) == Error::ok);
+        int16_t eventY = -1;
+        for (unsigned i = 0; i < scene.count; ++i) {
+            const auto &op = scene.ops[i];
+            if (op.kind == FlintRender::CatalogIcon && op.extra == unsigned(events + 1))
+                eventY = op.y + 24;
+        }
+        CHECK(eventY > 0);
+        tap(130, eventY);
+        CHECK(core.runtime().manifest().id == "system.calendar");
+
+        // Save a local event on Monday 2 November 2026 at 09:00 (UTC+3).
+        tap(23, 108);
+        tap(140, 203);
+        tap(140, 65);
+        tap(44, 69);
+        tap(205, 210);
+        tap(180, 203);
+        CHECK(core.runtime().component().id == "day");
+        CHECK(fs::is_regular_file(path / "app-system.calendar.kv"));
+        CHECK(core.scene(scene) == Error::ok);
+        const std::string_view agenda(reinterpret_cast<const char *>(scene.data), scene.used);
+        CHECK(agenda.find("02.11.2026") != std::string_view::npos);
+        CHECK(agenda.find("09:00   A") != std::string_view::npos);
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(s.pixelWrites > 0 && s.light == 73);
+
+        // Calendar entries have no alert and must leave a dark panel asleep.
+        now += 5000;
+        core.tick();
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.visible() && !s.light);
+        clearTransfers();
+        constexpr uint64_t eventEpoch = 1793599200;
+        CHECK(core.now() < eventEpoch);
+        now += (eventEpoch - core.now()) * 1000;
+        const bool eventDirty = core.tick();
+        CHECK(core.now() == eventEpoch && !core.alarmRinging());
+        CHECK(!idle.render(eventDirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.visible() && !s.light && s.pixelWrites == 0);
 #endif
     }
     fs::remove_all(path);

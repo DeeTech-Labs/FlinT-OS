@@ -14,6 +14,8 @@ not erased user data. Flare guide provides exact controls.
 
 ## Apps, access and services
 
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](../../../platform/docs/en/SYSTEM-CALENDAR.md).
+
 Ignite Hub installs .ignit, confirms completion, launches selected components and selects
 clock/theme/language roles. Factory identities are protected. Review requested data before
 granting; declarations are requests. Revoke stops new readings/events, not already delivered

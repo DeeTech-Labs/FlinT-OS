@@ -72,6 +72,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Deliver the matching PWR or BOOT release when Spark recovers from a backlight failure during a press. A press that only wakes the screen still sends no button events to the app.
 - Wake Core when Spark first receives valid RTC time after startup or a failed read. Retry transient RTC failures and discard old readings during time synchronization.
 - Hold the Spark backlight continuously high at 100% brightness. Only intermediate levels use PWM. The dedicated backlight timer pauses at either endpoint.
 - Keep the running app across Python Companion reconnects on Spark over Linux USB. The Lua board check waits for the installation notice to close, refuses occupied test IDs and removes the packages it creates even when a test fails.

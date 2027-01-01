@@ -1,4 +1,5 @@
 #include "core/bridge.h"
+#include "display/idle.h"
 #include "driver/gpio.h"
 #include "freertos/task.h"
 #include "hardware/peripherals.h"
@@ -14,9 +15,13 @@
 
 int64_t buttonClock{};
 namespace {
-bool pressed{}, failIrq{};
+bool pressed[2]{}, failIrq{};
+bool panelOn{true}, dimmed{}, failUndim{};
+uint64_t generation = 7;
+flint::Error nextError{};
+flint::firmware::DisplayIdle idle([] { return true; });
 unsigned wakes{};
-void (*irq)(void *){};
+void (*irq[2])(void *){};
 std::vector<flint::InputEvent> events;
 } // namespace
 TaskHandle_t xTaskGetCurrentTaskHandle() {
@@ -35,14 +40,15 @@ esp_err_t gpio_set_level(int pin, int level) {
     return ESP_OK;
 }
 int gpio_get_level(int pin) {
-    return pin == 40 && pressed ? 0 : 1;
+    CHECK(pin == 40 || pin == 0);
+    return pressed[pin == 0] ? 0 : 1;
 }
 esp_err_t gpio_install_isr_service(int) {
     return ESP_ERR_INVALID_STATE; // Shared GPIO ISR service already installed.
 }
 esp_err_t gpio_isr_handler_add(gpio_num_t pin, void (*handler)(void *), void *) {
-    if (pin == 40)
-        irq = handler;
+    CHECK(pin == 40 || pin == 0);
+    irq[pin == 0] = handler;
     return ESP_OK;
 }
 esp_err_t gpio_set_intr_type(gpio_num_t, int type) {
@@ -53,11 +59,57 @@ esp_err_t gpio_intr_enable(gpio_num_t pin) {
     return pin == 40 && failIrq ? ESP_FAIL : ESP_OK;
 }
 uint64_t coreRuntimeGeneration() {
-    return 7;
+    return generation;
 }
 flint::Error corePostInput(flint::InputEvent event) {
+    if (!idle.accepts(event))
+        return flint::Error::cancelled;
+    if (nextError != flint::Error::ok) {
+        const auto error = nextError;
+        nextError = flint::Error::ok;
+        return error;
+    }
     events.push_back(event);
-    return events.size() == 1 ? flint::Error::cancelled : flint::Error::ok;
+    return flint::Error::ok;
+}
+
+// Only the physical panel is simulated. Use the same idle policy and button
+// adapter as the Core task, including the transition back to active input.
+bool displayDim(unsigned step) {
+    if (failUndim && dimmed && !step) {
+        failUndim = panelOn = false;
+        return false;
+    }
+    dimmed = step != 0;
+    return true;
+}
+unsigned displayNextDimStep() {
+    return dimmed ? DisplayDimSteps + 1 : 1;
+}
+bool displayVisible() {
+    return panelOn;
+}
+bool displayOff() {
+    panelOn = false;
+    return true;
+}
+bool displayInRecovery() {
+    return false;
+}
+static void advance(int ms) {
+    buttonClock += ms * 1000;
+    deviceHardwareMaintain();
+}
+static bool render(bool prompt = false) {
+    return idle.render(false, buttonClock / 1000, 5, true, deviceButtonsBusy(), prompt);
+}
+static void present() {
+    CHECK(!idle.visible());
+    dimmed = false;
+    panelOn = true;
+    idle.presented(buttonClock / 1000);
+    CHECK(idle.visible());
+    deviceSyncButtons();
 }
 
 int main(int argc, char **) {
@@ -68,38 +120,111 @@ int main(int argc, char **) {
         CHECK(deviceHardwareNextWake() == UINT64_MAX);
         return 0;
     }
-    CHECK(irq && deviceHardwareNextWake() == 30);
-    buttonClock = 30000;
-    deviceHardwareMaintain();
+    using namespace flint;
+    CHECK(irq[0] && irq[1] && deviceHardwareNextWake() == 30);
+    advance(30);
     CHECK(!deviceButtonsBusy());
-    const auto change = [](bool down) {
-        pressed = down;
-        const auto before = wakes;
-        irq(nullptr);
-        CHECK(wakes == before + 1);
-        deviceButtonsInterrupt();
-        CHECK(deviceButtonsBusy());
-        buttonClock += 29000;
-        deviceHardwareMaintain();
-        CHECK(deviceHardwareNextWake() == uint64_t(buttonClock / 1000 + 1));
-        buttonClock += 1000;
-        deviceHardwareMaintain();
-    };
-    change(true);
-    CHECK(events.size() == 1 && events[0].kind == flint::InputKind::press && events[0].value == 1);
-    CHECK(deviceHardwareNextWake() == UINT64_MAX);
-    deviceDiscardHeldButtons();
-    buttonClock += 2000000;
-    deviceHardwareMaintain();
-    change(false);
-    CHECK(events.size() == 1 && !deviceButtonsBusy());
-    pressed = true;
-    deviceButtonsInterrupt();
-    deviceDiscardHeldButtons(); // Pairing woke the panel before the pending press settled.
-    change(false);
-    CHECK(events.size() == 1);
-    change(true);
-    change(false);
-    CHECK(events.size() == 3 && events[1].kind == flint::InputKind::press &&
-        events[2].kind == flint::InputKind::release);
+    for (int id : {1, 2}) {
+        const auto edge = [&](bool down) {
+            pressed[id - 1] = down;
+            const auto before = wakes;
+            irq[id - 1](nullptr);
+            CHECK(wakes == before + 1);
+            deviceButtonsInterrupt();
+            CHECK(deviceButtonsBusy());
+        };
+        const auto change = [&](bool down) {
+            edge(down);
+            advance(29);
+            CHECK(deviceHardwareNextWake() == uint64_t(buttonClock / 1000 + 1));
+            advance(1);
+        };
+        const auto pair = [&] {
+            CHECK(events.size() == 2 && events.front().kind == InputKind::press &&
+                events.back().kind == InputKind::release);
+            for (const auto &event : events)
+                CHECK(event.value == id && event.generation == generation);
+            CHECK(!deviceButtonsBusy());
+            events.clear();
+        };
+
+        // Only PWR wakes a dark panel. Neither key leaks a hold or release,
+        // even if a prompt wakes the panel before debounce completes.
+        for (bool pending : {false, true}) {
+            CHECK(!render());
+            advance(5000);
+            CHECK(!render() && !idle.visible());
+            CHECK(!idle.accepts({InputKind::release, id}));
+            CHECK(idle.accepts({InputKind::touch_cancel}));
+            if (pending)
+                edge(true);
+            else
+                change(true);
+            const bool wake = render();
+            CHECK(wake == (!pending && id == 1));
+            if (!wake)
+                CHECK(render(true));
+            present();
+            advance(2000);
+            change(false);
+            CHECK(events.empty() && !deviceButtonsBusy());
+        }
+
+        const auto pressDimmed = [&](bool fail) {
+            CHECK(!render());
+            advance(3000);
+            CHECK(!render() && idle.visible() && dimmed);
+            change(true);
+            CHECK(events.size() == 1 && events.front().kind == InputKind::press);
+            failUndim = fail;
+            CHECK(render() == fail && !failUndim);
+            CHECK(idle.visible() == !fail);
+        };
+        pressDimmed(false);
+        change(false);
+        pair();
+
+        pressDimmed(true);
+        present(); // Still held when the repaint succeeds.
+        change(false);
+        pair();
+
+        pressDimmed(true);
+        edge(false); // Release debounce straddles the repaint.
+        present();
+        advance(30);
+        pair();
+
+        pressDimmed(true);
+        change(false); // Release before the repaint.
+        pair();
+        present();
+
+        pressDimmed(true);
+        nextError = Error::quota_exceeded;
+        change(false);
+        CHECK(events.size() == 1 && deviceHardwareNextWake() == uint64_t(buttonClock / 1000 + 10));
+        edge(true); // A second press began while dark. Preserve only the old release retry.
+        present();
+        advance(10);
+        advance(1000);
+        change(false);
+        pair();
+
+        pressDimmed(true);
+        present();
+        advance(1000);
+        change(false);
+        CHECK(events.size() == 3 && events[1].kind == InputKind::hold &&
+            events[2].kind == InputKind::release && !deviceButtonsBusy());
+        events.clear();
+
+        pressDimmed(true);
+        ++generation;
+        present();
+        advance(2000);
+        change(false);
+        CHECK(events.size() == 1 && !deviceButtonsBusy());
+        events.clear();
+    }
 }

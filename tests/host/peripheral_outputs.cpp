@@ -38,16 +38,16 @@ esp_err_t ledc_channel_config(const ledc_channel_config_t *c) {
     return ESP_OK;
 }
 esp_err_t ledc_stop(int, int ch, uint32_t idleLevel) {
-    CHECK(idleLevel == 0);
+    CHECK(idleLevel == 0 || (ch == 1 && idleLevel == 1));
     if (stopError != ESP_OK)
         return stopError;
-    duty[ch] = 0;
+    duty[ch] = idleLevel * 1024;
     return ESP_OK;
 }
 esp_err_t ledc_timer_pause(int, int t) {
     for (size_t ch = 0; ch < timerForChannel.size(); ++ch)
         if (timerForChannel[ch] == t)
-            CHECK(duty[ch] == 0);
+            CHECK(duty[ch] == 0 || duty[ch] == 1024);
     if (pauseError != ESP_OK)
         return pauseError;
     paused[t] = true;
@@ -64,6 +64,7 @@ esp_err_t ledc_set_freq(int, int t, uint32_t f) {
     return ESP_OK;
 }
 esp_err_t ledc_set_duty(int, int ch, uint32_t value) {
+    CHECK(value < 1024);
     pendingDuty[ch] = value;
     return ESP_OK;
 }
@@ -164,9 +165,27 @@ int main() {
         CHECK(buzzer.tone(500, 0, 0) == ESP_OK && duty[0] == 0);
         PwmBacklight light;
         CHECK(light.begin(15) == ESP_OK && paused[1]);
-        CHECK(light.set(100) == ESP_OK && duty[1] == 1023 && !paused[1]);
+        CHECK(light.set(100) == ESP_OK && duty[1] == 1024 && paused[1]);
+        CHECK(light.set(99) == ESP_OK && duty[1] == 1014 && !paused[1]);
+        stopError = ESP_FAIL;
+        CHECK(light.set(100) == ESP_FAIL && duty[1] == 1014 && !paused[1]);
+        stopError = ESP_OK;
+        pauseError = ESP_ERR_INVALID_STATE;
+        CHECK(light.set(100) == ESP_ERR_INVALID_STATE && duty[1] == 1024 && !paused[1]);
+        pauseError = ESP_OK;
+        CHECK(light.set(100) == ESP_OK && duty[1] == 1024 && paused[1]);
+        CHECK(buzzer.tone(2000, 100, 30000) == ESP_OK && !paused[0]);
+        CHECK(duty[1] == 1024 && paused[1]);
+        CHECK(buzzer.maintain(30100) == ESP_OK && paused[0]);
         CHECK(light.set(101) == ESP_ERR_INVALID_ARG);
+        CHECK(duty[1] == 1024 && paused[1]);
         CHECK(light.set(0) == ESP_OK && duty[1] == 0 && paused[1]);
+        for (unsigned level = 1; level < 100; ++level) {
+            const auto previous = duty[1];
+            CHECK(light.set(level) == ESP_OK && !paused[1]);
+            CHECK(duty[1] > previous && duty[1] < 1024 && frequency[1] == 5000);
+        }
+        CHECK(light.set(100) == ESP_OK && duty[1] == 1024 && paused[1]);
         CHECK(light.set(50) == ESP_OK && duty[1] == 512 && !paused[1]);
         CHECK(light.set(0) == ESP_OK && duty[1] == 0 && paused[1]);
     }

@@ -20,6 +20,29 @@ ctest --test-dir platform/build/docs-sdk --output-on-failure -C Debug
 
 Firmware: [build](../getting-started/building.md). Host tests do not validate physical USB/BLE, display, sleep, wakeup or Flash. Run `tools/test_lua_device.py` and `tools/check_install_responsiveness.py` separately; they modify test packages on the connected board.
 
+## Testing 100 USB Companion sessions
+
+Close Flare and serial monitors. Specify the Spark port and a new JSON path.
+Use the pinned SDK in `platform/` and install pySerial.
+
+```sh
+python tools/check_usb_sessions.py --port /dev/ttyACM0 --output temp/usb-sessions.json
+```
+
+Keep the cable connected. Each software session opens the port, checks the
+profile, contract and build through `hello` and `info`, reads diagnostics,
+verifies the `session_close` reply and closes the port. Exit code 0 means
+all 100 cycles completed. The first failure stops the run, saves the report
+and returns 1.
+
+The report records per-cycle and total durations, opens, acknowledgments and
+completed cycles. When `diagnostics_truncated=1`, absent counters are omitted.
+At least one of `requests` and `loop_count` is required to check for a possible
+reset. If both are missing the result is inconclusive. A decreasing counter
+or rising error count stops the run. The `requests` count must advance by at
+least four between samples. A reset followed by counter recovery between
+samples can go undetected.
+
 ## Installation and rollback over USB
 
 Close Flare and serial monitors. Start from a working watch face, with no other pending transfer.

@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Check 100 Spark USB Companion sessions with explicit close acknowledgments, firmware identity checks and a JSON report of timings and available counters. See [USB session testing](docs/en/development/testing.md).
 - Open Events on Spark to save up to 16 local entries, with up to three per date. Entries survive a restart and have no alerts or external synchronization.
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 

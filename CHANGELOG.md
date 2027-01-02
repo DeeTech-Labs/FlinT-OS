@@ -89,7 +89,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
-- Report support for grouped touch samples so Ignite Hub can check World Clock v2 before transfer. Update Spark firmware before installing packages that require `CapTouchBounds`.
+- Report support for grouped touch samples so Ignite Hub can check World Clock v3 before transfer. Update Spark firmware before installing packages that require `CapTouchBounds`.
 - Use the final CST816 touch position when a release reports one. Lifting outside Unlock after a hold now leaves the Spark touch guard active, and fast swipes keep their endpoint.
 - Keep the Spark backlight off through panel setup until Core supplies the saved brightness and profile limit. Allow the recovery screen to light up if startup fails.
 - Count confirmed USB disconnects even when Spark reconnects before the main task runs. Brief SOF lapses remain a separate diagnostic.

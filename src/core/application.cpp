@@ -132,11 +132,25 @@ void appSetup(bool trustReady) {
     expectBleInitialization = trustReady && BleSupported;
     coreTask = xTaskGetCurrentTaskHandle();
     deviceHardwareBegin();
+#if FLINT_DISPLAY_IDLE
+    const auto startupPower = deviceStartupPower();
+#endif
     displayBegin();
+#if FLINT_DISPLAY_IDLE
+    const bool safeMode = flint::hardware::confirmSafeStart(
+        startupPower, deviceStartupPower, displaySafeStartPrompt,
+        [] { return uint64_t(esp_timer_get_time() / 1000); },
+        [] { vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS(10))); }, displayOff);
+    if (startupPower == flint::hardware::PowerSample::pressed)
+        deviceSyncButtons();
+#endif
     const bool factory = flint::firmware::mountStorageVolume("factory", "/factory", true);
     const bool storage = flint::firmware::mountStorageVolume("storage", "/storage", false);
     const bool usbReady = usbLinkBegin();
     flint::Platform platform;
+#if FLINT_DISPLAY_IDLE
+    platform.safe_mode = safeMode;
+#endif
     platform.require_factory = true;
     platform.read_only_factory = true;
     platform.power_on = esp_reset_reason() == ESP_RST_POWERON;
@@ -150,7 +164,8 @@ void appSetup(bool trustReady) {
     };
     platform.present = [](const FlintRender::Scene &scene) {
 #if FLINT_DISPLAY_IDLE
-        if (!displayIdle.visible())
+        if (!displayIdle.visible() ||
+            displayIdle.waitForBrightness(*core, core->platform().monotonic()))
             return;
 #endif
         const auto start = esp_timer_get_time();
@@ -176,6 +191,7 @@ void appSetup(bool trustReady) {
             return bleLinkCheckEnabled(enabled, coreApplicationReserve());
         };
         platform.ble_apply = bleLinkSetEnabled;
+        platform.ble_link_state = bleLinkSnapshot;
     }
     // Stable profile limits determine package admissibility, never the current free heap.
     platform.memory = {
@@ -411,7 +427,8 @@ void appLoop() {
         displayIdle.doubleTap();
 #endif
     const bool render = displayIdle.render(dirty, core->platform().monotonic(),
-        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging());
+        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging(),
+        core.get());
     syncDisplayInput();
 #else
     const bool render = dirty;
@@ -423,6 +440,12 @@ void appLoop() {
         const auto error = core->scene(scene);
         counters.maxSceneUs =
             std::max(counters.maxSceneUs, uint64_t(esp_timer_get_time() - sceneStart));
+#if FLINT_DISPLAY_IDLE
+        if (displayIdle.waitForBrightness(*core, core->platform().monotonic())) {
+            syncDisplayInput();
+            return;
+        }
+#endif
         if (error == flint::Error::ok)
             displayScene(*core, scene);
 #if FLINT_HAS_DISPLAY

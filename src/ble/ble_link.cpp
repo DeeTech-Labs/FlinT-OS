@@ -1,4 +1,5 @@
 #include "ble/ble_link.h"
+#include "ble/link_recovery.h"
 #include "ble/peer_address.h"
 #include "sdkconfig.h"
 #if CONFIG_BT_NIMBLE_ENABLED
@@ -50,6 +51,9 @@ struct Request {
     uint32_t generation;
 };
 std::atomic<const char *> state{"disabled"};
+std::atomic<bool> hostReset{false};
+flint::ble::LinkRecovery recovery;
+ble_npl_event resumeAdvertising{};
 std::atomic<bool> desired{false}, initialized{false}, workerBusy{false}, stopping{false};
 std::atomic<TaskHandle_t> workerHandle{nullptr};
 std::atomic<int> lifecycleError{0};
@@ -105,6 +109,7 @@ int gapEvent(ble_gap_event *event, void *) {
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
             ++generation;
+            recovery.cancel();
             connection = event->connect.conn_handle;
             state = "connected";
             parser.reset();
@@ -188,7 +193,7 @@ int gapEvent(ble_gap_event *event, void *) {
     return 0;
 }
 void advertise() {
-    if (stopping || !desired) {
+    if (!recovery.beginAdvertising(desired.load(), stopping.load())) {
         coreWake(CoreWakeBle);
         return;
     }
@@ -200,6 +205,7 @@ void advertise() {
     const int fieldsError = ble_gap_adv_set_fields(&fields);
     if (fieldsError) {
         state = "advertisement_fields_failed";
+        coreWake(CoreWakeBle);
         ESP_LOGE("ble", "advertisement fields failed: %d", fieldsError);
         return;
     }
@@ -210,6 +216,7 @@ void advertise() {
     const int scanError = ble_gap_adv_rsp_set_fields(&scan);
     if (scanError) {
         state = "scan_response_failed";
+        coreWake(CoreWakeBle);
         ESP_LOGE("ble", "scan response failed: %d", scanError);
         return;
     }
@@ -231,6 +238,7 @@ void advertise() {
 }
 void synced() {
     state = "synced";
+    hostReset = false;
     const int addressError = ble_hs_util_ensure_addr(0);
     if (addressError) {
         state = "address_failed";
@@ -302,6 +310,21 @@ void hostTask(void *) {
     vTaskSuspend(nullptr);
 }
 } // namespace
+static flint::ble::LinkSnapshot linkFacts() {
+    return {
+        // synced() publishes its new state before lifting the reset guard.
+        .hostReset = hostReset.load(),
+        .state = state.load(),
+        .desired = desired.load(),
+        .initialized = initialized.load(),
+        .stopRequested = stopping.load() && workerBusy.load(),
+        .lifecycleFailed = lifecycleError.load() != 0,
+        .hasHandle = connection.load() != BLE_HS_CONN_HANDLE_NONE,
+    };
+}
+flint::BleLinkState bleLinkSnapshot() {
+    return linkFacts().status();
+}
 const char *bleLinkState() {
     return state.load();
 }
@@ -312,6 +335,7 @@ int bleLinkLastEncryptionStatus() {
     return lastEncryptionStatus.load();
 }
 static void startStack() {
+    hostReset = false;
     state = "starting";
     // Do not erase NVS automatically: it may contain other product data.
     if (nvs_flash_init() != ESP_OK) {
@@ -352,8 +376,10 @@ static void startStack() {
     if (countError || serviceError) {
         state = "gatt_failed";
         ESP_LOGE("ble", "GATT setup failed: count=%d services=%d", countError, serviceError);
-        nimble_port_deinit();
-        initialized = false;
+        const auto cleanupError = nimble_port_deinit();
+        recovery.finishGattRollback(cleanupError, initialized, lifecycleError);
+        if (cleanupError != ESP_OK)
+            ESP_LOGE("ble", "GATT rollback failed: %s", esp_err_to_name(cleanupError));
         vQueueDelete(requests);
         requests = nullptr;
         return;
@@ -365,11 +391,25 @@ static void startStack() {
     ble_hs_cfg.sm_mitm = 1;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.reset_cb = [](int) {
+        // Invalidate the displayed link until re-sync even if GAP did not report disconnect.
+        recovery.cancel();
+        hostReset = true;
+        coreWake(CoreWakeBle);
+    };
     ble_hs_cfg.sync_cb = synced;
     // The security manager probes the key store even when bonding is disabled.
     // Without callbacks it receives ENOTSUP instead of ENOENT and aborts pairing.
     ble_store_config_init();
 
+    // Run the retry on the same host queue as GAP events and address selection.
+    ble_npl_event_init(
+        &resumeAdvertising,
+        [](ble_npl_event *) {
+            if (recovery.takeQueued() && !hostReset && connection == BLE_HS_CONN_HANDLE_NONE)
+                advertise();
+        },
+        nullptr);
     state = "host_starting";
     nimble_port_freertos_init(hostTask);
 }
@@ -384,6 +424,7 @@ void lifecycleTask(void *argument) {
         if (!lifecycleError) {
             ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             nimble_port_freertos_deinit();
+            ble_npl_event_deinit(&resumeAdvertising);
             lifecycleError = nimble_port_deinit();
             if (!lifecycleError) {
                 initialized = false;
@@ -413,6 +454,7 @@ void startTransition(bool enabled) {
     workerBusy = true;
     state = enabled ? "starting" : "stopping";
     stopping = !enabled;
+    recovery.cancel();
     lifecycleError = 0;
     if (xTaskCreate(lifecycleTask, "ble_policy", 4096,
             enabled ? reinterpret_cast<void *>(1) : nullptr, tskIDLE_PRIORITY + 1,
@@ -425,6 +467,8 @@ void startTransition(bool enabled) {
 }
 } // namespace
 flint::Error bleLinkCheckEnabled(bool enabled, uint32_t applicationReserve) {
+    if (recovery.blocked())
+        return flint::Error::invalid_state;
     if (!enabled || initialized || workerBusy)
         return flint::Error::ok;
     const auto free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -521,8 +565,19 @@ bool bleLinkPairingCommand(const char *payload, char *json, size_t capacity) {
     return written >= 0 && size_t(written) < capacity;
 }
 void bleLinkMaintain() {
-    if (workerBusy)
+    if (workerBusy || recovery.blocked())
         return;
+    if (!transitionAttempted && (!desired || recovery.deferred())) {
+        using Action = flint::ble::LinkRecovery::Action;
+        const auto action = recovery.reconcile(linkFacts());
+        if (action == Action::clearStartFailure) {
+            lifecycleError = 0;
+            state = "disabled";
+            transitionAttempted = true;
+        } else if (action == Action::queueAdvertising) {
+            ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &resumeAdvertising);
+        }
+    }
     if (!transitionAttempted && desired != initialized) {
         if (!desired && connection != BLE_HS_CONN_HANDLE_NONE && (!response.empty() || inFlight) &&
             uint64_t(esp_timer_get_time() / 1000) < shutdownAfter) {
@@ -636,7 +691,7 @@ void bleLinkMaintain() {
     }
 }
 uint64_t bleLinkNextWake() {
-    if (workerBusy)
+    if (workerBusy || recovery.blocked())
         return UINT64_MAX;
     if (!transitionAttempted && desired != initialized) {
         if (desired || connection == BLE_HS_CONN_HANDLE_NONE || (response.empty() && !inFlight))
@@ -676,6 +731,9 @@ uint64_t bleLinkNextWake() {
     return UINT64_MAX;
 }
 void bleLinkDiagnostics(flint::Values &) {}
+flint::BleLinkState bleLinkSnapshot() {
+    return flint::BleLinkState::unavailable;
+}
 const char *bleLinkState() {
     return "disabled";
 }

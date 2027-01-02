@@ -60,7 +60,8 @@ public:
     }
     // Called after input, transports and Core::tick. A newly selected timeout
     // applies to the last physical interaction, not to a transport request.
-    bool render(bool dirty, uint64_t now, unsigned seconds, bool canWake, bool busy, bool alert) {
+    bool render(bool dirty, uint64_t now, unsigned seconds, bool canWake, bool busy, bool alert,
+        Core *core = nullptr) {
         const bool prompt = alert && !alert_;
         activity_ |= alert != alert_;
         alert_ = alert;
@@ -72,6 +73,12 @@ public:
         }
         if (off_)
             return false;
+        if (core && waitForBrightness(*core, now))
+            return false;
+        if (waitingForBrightness_) {
+            waitingForBrightness_ = false;
+            deadline_ = now;
+        }
         const uint64_t interval = uint64_t(seconds) * 1000;
         recovery_ = displayInRecovery();
         const bool inhibit = !canWake || alert || recovery_;
@@ -94,6 +101,8 @@ public:
             faultOffAt_ = UINT64_MAX;
             if (displayOff()) {
                 off_ = true;
+                if (core)
+                    core->notifyDisplayOff();
                 return false;
             }
             // A failed PWM stop or SPI command can leave either output uncertain.
@@ -142,6 +151,17 @@ public:
         }
         return dirty;
     }
+    // A synchronous presentation or scene fallback can close the flashlight
+    // after the regular tick. Wait for Core's retry, not a separate frame timer.
+    bool waitForBrightness(const Core &core, uint64_t now) {
+        if (!core.brightnessRestorePending())
+            return false;
+        if (!refresh_)
+            refresh(now);
+        waitingForBrightness_ = true;
+        deadline_ = faultOffAt_ = UINT64_MAX;
+        return true;
+    }
     // Re-arm only after the full frame, DISPON and PWM have all succeeded.
     void presented(uint64_t now) {
         // A failed scene transfer can still light a complete recovery frame.
@@ -175,7 +195,7 @@ private:
         deadline_ = now;
     }
     bool (*reduceMotion_)();
-    bool reduced_{}, motionKnown_{};
+    bool reduced_{}, motionKnown_{}, waitingForBrightness_{};
     uint64_t last_{}, deadline_{UINT64_MAX}, faultOffAt_{UINT64_MAX};
     unsigned attempts_{};
     bool started_{}, off_{}, refresh_{}, wake_{}, alert_{}, activity_{}, recovery_{};

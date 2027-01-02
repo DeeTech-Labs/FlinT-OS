@@ -21,13 +21,15 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
+Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c655ebbd7ad8653bfb1fdfa665833011521a523e/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+
 To compare times in different cities, install the separate
-[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/d517bf52a67b3cbd05c6028f03346e2d74c308ab/docs/en/WORLD-CLOCK.md) package with Flare.
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c655ebbd7ad8653bfb1fdfa665833011521a523e/docs/en/WORLD-CLOCK.md) package with Flare.
 Version 2 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
 Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
 **Save**. Store up to three offsets. Adjust them manually for daylight saving time.
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/d517bf52a67b3cbd05c6028f03346e2d74c308ab/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c655ebbd7ad8653bfb1fdfa665833011521a523e/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -78,11 +80,19 @@ Swipe down from the top of the watch face and tap **Use Economy**.
 choice closes the panel.
 
 With quick settings open, swipe left across the buttons below the brightness
-slider. The Bluetooth line shows the radio setting. It does not indicate
-whether Flare is connected.
+slider. The Bluetooth line shows the current radio state. While advertising,
+the watch is available for connections. The status changes when a device
+connects, even before you confirm pairing. It cannot identify Flare.
+A USB connection has no effect on this status.
 
-- **Flashlight** fills the screen with white. Tap to return. Brightness and
-  the display timeout stay the same.
+When switching Bluetooth on or off, wait for the transition to finish.
+If an error appears, check [Bluetooth diagnostics](../architecture/ble-lifecycle.md).
+Without Bluetooth support, the status shows that the feature is unavailable.
+
+- **Flashlight** fills the screen with white. Drag vertically to adjust the
+  temporary brightness within the current profile limit. Tap to return.
+  The saved brightness and timeout stay the same. If the screen turns off,
+  PWR or a double tap wakes the watch on the clock face.
 - **Lock** guards against accidental taps. Hold **Unlock** for two seconds
   and release when prompted. You can also press **PWR** briefly while the
   display is on. If the screen is off, first wake it with a double tap or
@@ -111,6 +121,17 @@ UTC changes cannot repair monotonic deadlines.
 If Bluetooth is off, turn it back on in **Settings → Bluetooth** on Spark. To enable it
 from Flare, connect the watch over USB and open **My watch → Watch settings → Bluetooth availability**.
 Starting Companion does not enable the radio automatically.
+
+## Starting Spark in safe mode
+
+1. Hold **PWR** and briefly press **RST**. You can also hold **PWR** while powering on.
+2. When “Safe mode?” appears, release **PWR**.
+3. Within five seconds of the prompt appearing, briefly press and release **PWR** again. Aim for a quarter of a second.
+
+To cancel, release **PWR** and wait for normal startup. Releasing it once
+or holding it continuously cannot confirm entry. The prompt uses English
+and Russian at 10% brightness. Safe mode lasts until restart. Restart with
+**PWR** released to boot normally.
 
 ## Recovery and firmware
 

@@ -9,7 +9,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
-- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or check the Bluetooth setting. Flash the matching factory image for `system.status` v6.
+- Start Spark in safe mode for one session by holding PWR through reset, then releasing and tapping it again at the bilingual prompt.
+- Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
+- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v8.
 - Install World Clock separately to compare local time with up to three UTC offsets. The app follows time and format changes without reopening.
 - Unlock touch input on Spark with PWR or a two-second hold and release. When the display is off, a double tap or the first PWR press wakes it with the guard still active.
 - Wake the Spark screen with two short taps in the same spot. The watch consumes the wake gesture before resuming app input. PWR also wakes the screen.
@@ -89,6 +91,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Close the Spark flashlight on successful display shutdown. A double tap or PWR wakes the clock at the current profile brightness. If restoration fails, delay ordinary frames until Core accepts the brightness and transfer a full frame before lighting the panel.
+- Resume Bluetooth advertising on Spark when a quick re-enable cancels shutdown after a disconnect. Turning Bluetooth off clears a startup error after successful cleanup. If GATT setup and cleanup both fail, the watch keeps the error visible and blocks Bluetooth changes until restart.
 - Report support for grouped touch samples so Ignite Hub can check World Clock v3 before transfer. Update Spark firmware before installing packages that require `CapTouchBounds`.
 - Use the final CST816 touch position when a release reports one. Lifting outside Unlock after a hold now leaves the Spark touch guard active, and fast swipes keep their endpoint.
 - Keep the Spark backlight off through panel setup until Core supplies the saved brightness and profile limit. Allow the recovery screen to light up if startup fails.

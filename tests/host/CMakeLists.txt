@@ -37,6 +37,12 @@ target_include_directories(ble_address_tests PRIVATE ../../src)
 target_compile_features(ble_address_tests PRIVATE cxx_std_20)
 add_test(NAME ble_peer_address COMMAND ble_address_tests)
 
+# Also compile and link the actual adapter with NimBLE disabled.
+add_executable(ble_state_tests ble_state.cpp ../../src/ble/ble_link.cpp)
+target_include_directories(ble_state_tests PRIVATE peripherals_idf ../../src)
+target_link_libraries(ble_state_tests PRIVATE Flint::Platform)
+add_test(NAME ble_link_state COMMAND ble_state_tests)
+
 add_executable(touch_tests touch.cpp ../../src/input/touch_state.cpp)
 target_include_directories(touch_tests PRIVATE ../../src)
 target_link_libraries(touch_tests PRIVATE Flint::Platform)

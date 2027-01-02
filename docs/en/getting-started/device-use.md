@@ -77,8 +77,14 @@ Swipe down from the top of the watch face and tap **Use Economy**.
 choice closes the panel.
 
 With quick settings open, swipe left across the buttons below the brightness
-slider. The Bluetooth line shows the radio setting. It does not indicate
-whether Flare is connected.
+slider. The Bluetooth line shows the current radio state. While advertising,
+the watch is available for connections. The status changes when a device
+connects, even before you confirm pairing. It cannot identify Flare.
+A USB connection has no effect on this status.
+
+When switching Bluetooth on or off, wait for the transition to finish.
+If an error appears, check [Bluetooth diagnostics](../architecture/ble-lifecycle.md).
+Without Bluetooth support, the status shows that the feature is unavailable.
 
 - **Flashlight** fills the screen with white. Tap to return. Brightness and
   the display timeout stay the same.

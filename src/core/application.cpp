@@ -176,6 +176,7 @@ void appSetup(bool trustReady) {
             return bleLinkCheckEnabled(enabled, coreApplicationReserve());
         };
         platform.ble_apply = bleLinkSetEnabled;
+        platform.ble_link_state = bleLinkSnapshot;
     }
     // Stable profile limits determine package admissibility, never the current free heap.
     platform.memory = {

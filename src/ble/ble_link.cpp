@@ -1,4 +1,5 @@
 #include "ble/ble_link.h"
+#include "ble/link_snapshot.h"
 #include "ble/peer_address.h"
 #include "sdkconfig.h"
 #if CONFIG_BT_NIMBLE_ENABLED
@@ -50,6 +51,7 @@ struct Request {
     uint32_t generation;
 };
 std::atomic<const char *> state{"disabled"};
+std::atomic<bool> hostReset{false};
 std::atomic<bool> desired{false}, initialized{false}, workerBusy{false}, stopping{false};
 std::atomic<TaskHandle_t> workerHandle{nullptr};
 std::atomic<int> lifecycleError{0};
@@ -200,6 +202,7 @@ void advertise() {
     const int fieldsError = ble_gap_adv_set_fields(&fields);
     if (fieldsError) {
         state = "advertisement_fields_failed";
+        coreWake(CoreWakeBle);
         ESP_LOGE("ble", "advertisement fields failed: %d", fieldsError);
         return;
     }
@@ -210,6 +213,7 @@ void advertise() {
     const int scanError = ble_gap_adv_rsp_set_fields(&scan);
     if (scanError) {
         state = "scan_response_failed";
+        coreWake(CoreWakeBle);
         ESP_LOGE("ble", "scan response failed: %d", scanError);
         return;
     }
@@ -231,6 +235,7 @@ void advertise() {
 }
 void synced() {
     state = "synced";
+    hostReset = false;
     const int addressError = ble_hs_util_ensure_addr(0);
     if (addressError) {
         state = "address_failed";
@@ -302,6 +307,19 @@ void hostTask(void *) {
     vTaskSuspend(nullptr);
 }
 } // namespace
+flint::BleLinkState bleLinkSnapshot() {
+    const flint::ble::LinkSnapshot snapshot{
+        // synced() publishes its new state before lifting the reset guard.
+        .hostReset = hostReset.load(),
+        .state = state.load(),
+        .desired = desired.load(),
+        .initialized = initialized.load(),
+        .stopRequested = stopping.load() && workerBusy.load(),
+        .lifecycleFailed = lifecycleError.load() != 0,
+        .hasHandle = connection.load() != BLE_HS_CONN_HANDLE_NONE,
+    };
+    return snapshot.status();
+}
 const char *bleLinkState() {
     return state.load();
 }
@@ -312,6 +330,7 @@ int bleLinkLastEncryptionStatus() {
     return lastEncryptionStatus.load();
 }
 static void startStack() {
+    hostReset = false;
     state = "starting";
     // Do not erase NVS automatically: it may contain other product data.
     if (nvs_flash_init() != ESP_OK) {
@@ -365,6 +384,11 @@ static void startStack() {
     ble_hs_cfg.sm_mitm = 1;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.reset_cb = [](int) {
+        // Invalidate the displayed link until re-sync even if GAP did not report disconnect.
+        hostReset = true;
+        coreWake(CoreWakeBle);
+    };
     ble_hs_cfg.sync_cb = synced;
     // The security manager probes the key store even when bonding is disabled.
     // Without callbacks it receives ENOTSUP instead of ENOENT and aborts pairing.
@@ -676,6 +700,9 @@ uint64_t bleLinkNextWake() {
     return UINT64_MAX;
 }
 void bleLinkDiagnostics(flint::Values &) {}
+flint::BleLinkState bleLinkSnapshot() {
+    return flint::BleLinkState::unavailable;
+}
 const char *bleLinkState() {
     return "disabled";
 }

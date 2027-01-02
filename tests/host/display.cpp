@@ -13,6 +13,7 @@
 #include <climits>
 #include <cstdlib>
 #include <filesystem>
+#include <flint/sensor_simulation.h>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -994,6 +995,117 @@ void guardTests(flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t 
     CHECK(!idle.render(false, now, 5, true, false, false));
 }
 
+static void ambientLightTests(
+    flint::Core &core, flint::sensors::Simulation &light, uint64_t &now, flint::Session &owner) {
+    using namespace flint;
+    auto &s = fake();
+    firmware::DisplayIdle idle([] { return false; });
+    const auto render = [&](bool canWake = true) {
+        return idle.render(core.tick(), now, 5, canWake, false, false, &core);
+    };
+    const auto present = [&] {
+        FlintRender::Scene scene;
+        CHECK(core.scene(scene) == Error::ok && !idle.waitForBrightness(core, now));
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+    };
+    Writer time;
+    time.n(1793591990, 8);
+    const auto reply = core.handle({Method::time_set, 2, false, time.data}, owner);
+    CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+    render();
+    present();
+    CHECK(light.nextWake() != UINT64_MAX);
+    // Failed panel shutdown must leave the brightness consumer attached.
+    for (bool pwm : {true, false}) {
+        now += 5000;
+        clearTransfers();
+        s.failBacklight = pwm;
+        s.failTransfer = pwm ? 0 : 1;
+        const auto dirty = core.tick();
+        const auto demands = light.demandCount();
+        CHECK(idle.render(dirty, now, 5, true, false, false, &core));
+        CHECK(idle.schedulingState() == DisplayState::active);
+        s.failBacklight = false;
+        s.failTransfer = 0;
+        present();
+        CHECK(idle.visible() && light.nextWake() != UINT64_MAX && light.demandCount() == demands);
+        render();
+    }
+    enum class Wake { power, doubleTap, forced };
+    for (auto wake : {Wake::power, Wake::doubleTap, Wake::forced}) {
+        now += 5000;
+        if (wake == Wake::forced) {
+            // A slower independent diagnostic lease shares the same ALS.
+            Writer request;
+            request.n(1, 1);
+            request.n(1, 2);
+            request.n(sensors::bit(sensors::Channel::ambient_light), 1);
+            request.n(2000);
+            request.n(4000);
+            const auto reply =
+                core.handle({Method::sensor_diagnostic, 1, false, request.data}, owner);
+            CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+        }
+        CHECK(!render() && idle.schedulingState() == DisplayState::off && !s.light);
+        if (wake == Wake::forced) {
+            const auto samples = light.sampleCount();
+            now += 2000;
+            CHECK(
+                !render() && light.sampleCount() == samples + 1 && light.nextWake() == now + 2000);
+            now += 2000;
+            CHECK(!render());
+        }
+        CHECK(light.nextWake() == UINT64_MAX);
+        const auto samples = light.sampleCount();
+        const auto previous = s.gram;
+        // This host platform has no RTC. Only its minute checkpoint remains due.
+        const auto end = now + 60000;
+        const auto checkpoint = core.nextWake(idle.schedulingState());
+        CHECK(checkpoint > now && checkpoint <= end);
+        now = checkpoint;
+        CHECK(!render() && core.nextWake(idle.schedulingState()) > end);
+        now = end;
+        CHECK(!render() && light.sampleCount() == samples);
+        if (wake == Wake::power)
+            CHECK(idle.postInput(core, {InputKind::press, 1, core.runtime().generation()}) ==
+                Error::cancelled);
+        if (wake == Wake::doubleTap)
+            idle.doubleTap();
+        if (wake == Wake::forced)
+            CHECK(light.setValue(1, sensors::Channel::ambient_light, {}) == Error::ok);
+        CHECK(render(wake != Wake::forced));
+        CHECK(light.nextWake() != UINT64_MAX && !s.light);
+        if (wake == Wake::power) {
+            s.failTransfer = 6;
+            present();
+            s.failTransfer = 0;
+            CHECK(!idle.visible() && displayInRecovery());
+            now += 100;
+            const auto dirty = core.tick();
+            const auto demands = light.demandCount();
+            CHECK(idle.render(dirty, now, 5, true, false, false, &core));
+            CHECK(light.demandCount() == demands);
+        }
+        present();
+        CHECK(idle.visible() && s.pixelWrites == 40 && s.light == 73 && s.gram != previous);
+        FlintRender::Scene current;
+        CHECK(core.scene(current) == Error::ok);
+        std::array<uint16_t, 280 * 240> expected{};
+        FlintRender::Canvas canvas(expected.data(), 280, 240);
+        core.paint(current, canvas);
+        CHECK(s.gram == expected);
+        render();
+    }
+    // Keep 73% through the first frame, then follow the fresh dark-room sample.
+    now += 1000;
+    render();
+    CHECK(s.light < 73 && s.light >= 10);
+    CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
+    now += 1000;
+}
+
 void settingsTests(const char *temp, const char *factory) {
     using namespace flint;
     namespace fs = std::filesystem;
@@ -1002,7 +1114,14 @@ void settingsTests(const char *temp, const char *factory) {
     CHECK(fs::create_directories(path));
     {
         uint64_t now = 0;
+        sensors::Simulation light;
+        sensors::Source source;
+        source.id = 1;
+        source.channels = sensors::bit(sensors::Channel::ambient_light);
+        CHECK(light.add(source) == Error::ok);
+        CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
         Platform platform;
+        platform.sensors = &light;
         platform.monotonic = [&] { return now; };
         bool rejectBrightness = false;
         platform.brightness_apply = [&](unsigned value) {
@@ -1061,10 +1180,17 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         CHECK(s.light == 73);
 
+        set("brightness_fallback", "73");
+        set("brightness_mode", "automatic");
+        ambientLightTests(core, light, now, owner);
+        set("brightness_mode", "manual");
+        core.tick();
+        CHECK(light.nextWake() == UINT64_MAX);
         flashlightTests(core, idle, now, rejectBrightness);
 #ifdef FLINT_ENABLE_LUA
         guardTests(core, idle, now);
         // Drive the real editor, scheduler and display with a muted one-shot alarm.
+        set("brightness_mode", "automatic");
         set("audio_muted", "1");
         set("show_seconds", "1");
         set("utc_offset", "180");
@@ -1088,23 +1214,26 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         const auto generation = core.runtime().generation();
         CHECK(!core.alarmRinging());
-        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.render(false, now, 5, true, false, false, &core));
         now += 5000;
         core.tick();
-        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.render(false, now, 5, true, false, false, &core));
         CHECK(!idle.visible() && !s.light && idle.schedulingState() == DisplayState::off);
+        CHECK(light.nextWake() == UINT64_MAX);
         CHECK(core.nextWake() == now + 1000);
         CHECK(core.nextWake(idle.schedulingState()) == now + 5000);
         now += 5000;
         const bool dirty = core.tick();
         CHECK(core.alarmRinging());
-        CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging(), &core));
+        CHECK(light.nextWake() != UINT64_MAX);
         CHECK(!idle.visible() && idle.schedulingState() == DisplayState::active);
         CHECK(core.scene(scene) == Error::ok);
         clearTransfers();
         displayScene(core, scene);
         idle.presented(now);
         CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40);
+        set("brightness_mode", "manual");
         now += 6000;
         core.tick();
         CHECK(core.alarmRinging());
@@ -1135,7 +1264,7 @@ void settingsTests(const char *temp, const char *factory) {
         now = deadline;
         const bool countdownDirty = core.tick();
         CHECK(core.alarmRinging());
-        CHECK(idle.render(countdownDirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.render(countdownDirty, now, 5, true, false, core.alarmRinging(), &core));
         CHECK(core.scene(scene) == Error::ok);
         clearTransfers();
         displayScene(core, scene);
@@ -1252,7 +1381,7 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(core.nextWake(idle.schedulingState()) > now + 7000);
         now += 7000;
         CHECK(!idle.accepts({InputKind::press, 1}));
-        CHECK(idle.render(core.tick(), now, 5, true, false, false));
+        CHECK(idle.render(core.tick(), now, 5, true, false, false, &core));
         CHECK(core.scene(scene) == Error::ok &&
             clockText().find("09:00:07") != std::string_view::npos);
         clearTransfers();

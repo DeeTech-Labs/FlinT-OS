@@ -68,6 +68,8 @@ public:
         if (wake_ || prompt || (!canWake && off_)) {
             wake_ = false;
             activity_ = true;
+            if (off_ && core)
+                core->notifyDisplayWake();
             if (!visible())
                 refresh(now);
         }

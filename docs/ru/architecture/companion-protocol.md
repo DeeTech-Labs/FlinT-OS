@@ -1,10 +1,10 @@
-[Канонический wire и форматы SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/docs/ru/ARCHITECTURE.md) · [Generated Method/permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/docs/ru/REGISTRY.md).
+[Канонический wire и форматы SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/docs/ru/ARCHITECTURE.md) · [Generated Method/permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/docs/ru/REGISTRY.md).
 
 [English translation](../../en/architecture/companion-protocol.md)
 
 # Протокол Companion v1
 
-Бинарное кадрирование и типизированные методы определены в [общей спецификации](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/README.md) и `platform/spec/services.json`. Core, Flare и симулятор используют одинаковые кодеки.
+Бинарное кадрирование и типизированные методы определены в [общей спецификации](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/README.md) и `platform/spec/services.json`. Core, Flare и симулятор используют одинаковые кодеки.
 
 Совместимость проверяется по версии протокола, ревизии контракта разработки, идентификатору сборки и необходимым возможностям. Одной версии 1 недостаточно. Текстового резервного протокола нет.
 

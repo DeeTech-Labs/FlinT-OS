@@ -17,6 +17,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
+- Countdown now updates individual time fields to reduce Lua memory pressure while the timer runs. Flash the matching factory image to install `system.timer` v2.
 - Swipe down from the watch face to turn Economy on or return to Balanced. Watch only has separate Exit and Economy buttons. Changes to time and date formats from Companion now update open Events screens and preserve unsaved edits.
 - Use IgniteSDK `3a8b669` for Spark. Choose 12 or 24 hours, date order and first weekday in Settings → Formats. The stock clock, preview and Events follow the selection. Installing the new firmware requires a matching factory image. User data and the partition layout are unchanged.
 - Skip minute and second redraw deadlines for the stock Spark watch face while the panel is off. Waking the display draws a full frame with the current time.

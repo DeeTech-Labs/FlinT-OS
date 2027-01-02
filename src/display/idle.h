@@ -32,6 +32,17 @@ public:
     uint64_t nextWake() const {
         return std::min(deadline_, faultOffAt_);
     }
+    Error postInput(Core &core, const InputEvent &event) {
+        const bool accepted = accepts(event);
+        if (event.kind == InputKind::press && event.value == 1) {
+            // A wake or repaint cancels a pending unlock hold. Only a visible
+            // normal frame allows PWR to unlock on the owner's next tick.
+            const bool active = visible() && displayVisible() && !displayInRecovery();
+            if (core.consumePowerButton(active ? DisplayState::active : DisplayState::off))
+                return Error::cancelled;
+        }
+        return accepted ? core.postInput(event) : Error::cancelled;
+    }
     // Returning false for a press tells ButtonState that no matching hold or
     // release may be posted, even if the runtime changes during wake.
     bool accepts(const InputEvent &event) {

@@ -713,6 +713,152 @@ void dimmingTests(flint::Core &core) {
     CHECK(s.allocations == allocations && s.delays.size() == delays);
 }
 
+void guardTests(flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t &now) {
+    using namespace flint;
+    const auto generation = core.runtime().generation();
+    FlintRender::Scene scene;
+    const auto shows = [&](std::string_view label) {
+        CHECK(core.scene(scene) == Error::ok);
+        return std::string_view(reinterpret_cast<const char *>(scene.data), scene.used)
+                   .find(label) != std::string_view::npos;
+    };
+    const auto touch = [&](InputKind kind, int16_t x, int16_t y) {
+        CHECK(idle.postInput(core, {kind, 0, generation, x, y, 0, now}) == Error::ok);
+    };
+    const auto gesture = [&](int16_t x, int16_t y, int16_t endX, int16_t endY) {
+        touch(InputKind::touch_down, x, y);
+        touch(InputKind::touch_up, endX, endY);
+        CHECK(core.tick());
+    };
+    const auto lock = [&] {
+        gesture(188, 130, 188, 130);
+        CHECK(shows("Touch locked"));
+        CHECK(idle.render(true, now, 5, true, false, false));
+        displayScene(core, scene);
+        idle.presented(now);
+    };
+    const auto blank = [&] {
+        now += 5000;
+        CHECK(!idle.render(core.tick(), now, 5, true, false, false));
+        CHECK(idle.touchMode() == TouchMode::wakeOnly && !displayVisible());
+    };
+    const auto presentLock = [&] {
+        CHECK(shows("Touch locked"));
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && displayVisible() && fake().pixelBytes == 280 * 240 * 2);
+    };
+
+    struct Input {
+        Core &core;
+        firmware::DisplayIdle &idle;
+        std::vector<InputKind> calls;
+        Error result{};
+    } input{core, idle, {}};
+    hardware::ButtonState power;
+    const auto sample = [&](bool down) {
+        power.maintain(
+            down, 1, generation, now,
+            [](void *context, InputEvent event) {
+                auto &input = *static_cast<Input *>(context);
+                input.calls.push_back(event.kind);
+                input.result = input.idle.postInput(input.core, event);
+                return input.result;
+            },
+            &input);
+    };
+    const auto edge = [&](bool down) {
+        power.edge(now);
+        now += 30;
+        sample(down);
+    };
+    const auto consumedPress = [&] {
+        input.calls.clear();
+        edge(true);
+        CHECK(input.result == Error::cancelled && power.nextWake() == UINT64_MAX);
+    };
+    const auto finishConsumed = [&] {
+        now += 1100;
+        sample(true);
+        edge(false);
+        CHECK(input.calls == std::vector<InputKind>{InputKind::press} && !power.busy());
+    };
+
+    gesture(142, 10, 150, 90);
+    gesture(210, 80, 60, 80);
+    lock();
+    CHECK(idle.postInput(core, {InputKind::press, 2, generation}) == Error::ok);
+    CHECK(idle.postInput(core, {InputKind::release, 2, generation}) == Error::ok);
+    core.tick();
+    CHECK(shows("Touch locked"));
+    CHECK(!idle.render(false, now, 5, true, false, false));
+    blank();
+    consumedPress();
+    CHECK(idle.render(core.tick(), now, 5, true, power.busy(), false));
+    CHECK(idle.touchMode() == TouchMode::blocked);
+    presentLock();
+    finishConsumed();
+
+    // A second PWR press on the lit guard is activity even at the idle boundary.
+    now += 3840; // 1100 ms held + two 30 ms debounce periods + 3840 ms = 5 s.
+    consumedPress();
+    CHECK(core.tick() && shows("Flashlight"));
+    CHECK(idle.render(true, now, 5, true, false, false));
+    CHECK(idle.nextWake() == now + 3000 && displayVisible());
+    finishConsumed();
+
+    // Without the guard, preserve the complete press, hold and release sequence.
+    input.calls.clear();
+    edge(true);
+    CHECK(input.result == Error::ok);
+    now += 1000;
+    sample(true);
+    edge(false);
+    CHECK(input.calls == (std::vector{InputKind::press, InputKind::hold, InputKind::release}));
+    lock();
+    blank();
+    idle.doubleTap();
+    CHECK(idle.render(core.tick(), now, 5, true, false, false));
+    CHECK(shows("Touch locked"));
+    fake().failBacklight = true;
+    displayScene(core, scene);
+    idle.presented(now);
+    fake().failBacklight = false;
+    CHECK(!idle.visible());
+    consumedPress();
+    CHECK(idle.render(core.tick(), now, 5, true, power.busy(), false));
+    presentLock();
+    finishConsumed();
+
+    // PWR during a hold retires the contact before the tools page takes input.
+    touch(InputKind::touch_down, 140, 180);
+    now += 1000;
+    consumedPress();
+    CHECK(core.tick() && shows("Flashlight"));
+    finishConsumed();
+    touch(InputKind::touch_up, 140, 180);
+    core.tick();
+    CHECK(shows("Flashlight"));
+    lock();
+
+    // A cancelled hold cannot unlock later. A new deliberate hold can.
+    touch(InputKind::touch_down, 140, 180);
+    now += 2000;
+    CHECK(core.tick() && shows("Release"));
+    touch(InputKind::touch_cancel, 140, 180);
+    touch(InputKind::touch_up, 140, 180);
+    CHECK(core.tick() && shows("Touch locked"));
+    touch(InputKind::touch_down, 140, 180);
+    now += 2000;
+    CHECK(core.tick() && shows("Release"));
+    touch(InputKind::touch_up, 140, 180);
+    CHECK(core.tick() && shows("Flashlight"));
+    CHECK(core.runtime().generation() == generation);
+    gesture(30, 25, 30, 25);
+    CHECK(!idle.render(false, now, 5, true, false, false));
+}
+
 void settingsTests(const char *temp, const char *factory) {
     using namespace flint;
     namespace fs = std::filesystem;
@@ -778,6 +924,7 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(s.light == 73);
 
 #ifdef FLINT_ENABLE_LUA
+        guardTests(core, idle, now);
         // Drive the real editor, scheduler and display with a muted one-shot alarm.
         set("audio_muted", "1");
         set("show_seconds", "1");

@@ -11,6 +11,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 The first 0.4.0 preview uses IgniteSDK `10d3408`. It keeps OS API 1 and Companion protocol 1.
 
 ### Added
+- Spark’s one-minute `--quick` report now records available display, BLE, Lua, touch, worker, I²C and USB activity alongside each memory sample.
 - Install Notes through Ignite Hub to keep up to four short notes on Spark. The firmware now supports the bounded UTF-8 cursor for apps that request it.
 - Set a separate fallback level for automatic brightness in Settings → Display → Brightness. Update the Spark firmware and factory packages together.
 - Hold a row in Apps and lift to see its details. User packages can be removed after confirming the full ID. Press PWR to return to the list without opening the highlighted app.

@@ -86,8 +86,10 @@ When switching Bluetooth on or off, wait for the transition to finish.
 If an error appears, check [Bluetooth diagnostics](../architecture/ble-lifecycle.md).
 Without Bluetooth support, the status shows that the feature is unavailable.
 
-- **Flashlight** fills the screen with white. Tap to return. Brightness and
-  the display timeout stay the same.
+- **Flashlight** fills the screen with white. Drag vertically to adjust the
+  temporary brightness within the current profile limit. Tap to return.
+  The saved brightness and timeout stay the same. If the screen turns off,
+  PWR or a double tap wakes the watch on the clock face.
 - **Lock** guards against accidental taps. Hold **Unlock** for two seconds
   and release when prompted. You can also press **PWR** briefly while the
   display is on. If the screen is off, first wake it with a double tap or

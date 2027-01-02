@@ -713,6 +713,141 @@ void dimmingTests(flint::Core &core) {
     CHECK(s.allocations == allocations && s.delays.size() == delays);
 }
 
+void flashlightTests(
+    flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t &now, bool &rejectBrightness) {
+    using namespace flint;
+    auto &s = fake();
+    FlintRender::Scene scene;
+    const auto render = [&] {
+        return idle.render(core.tick(), now, 5, true, false, false, &core);
+    };
+    const auto present = [&] {
+        CHECK(core.scene(scene) == Error::ok);
+        CHECK(!idle.waitForBrightness(core, now));
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && displayVisible());
+    };
+    const auto gesture = [&](int16_t x, int16_t y, int16_t endX, int16_t endY) {
+        const auto generation = core.runtime().generation();
+        CHECK(idle.postInput(core, {InputKind::touch_down, 0, generation, x, y, 0, now}) ==
+            Error::ok);
+        CHECK(idle.postInput(core, {InputKind::touch_up, 0, generation, endX, endY, 0, now}) ==
+            Error::ok);
+        CHECK(render());
+        present();
+    };
+    const auto enter = [&] {
+        gesture(142, 10, 150, 90);
+        gesture(210, 80, 60, 80);
+        gesture(74, 120, 74, 120);
+        gesture(140, 200, 140, 48);
+        CHECK(s.light == 100 && scene.count == 1 && s.gram[120 * 280 + 140] == 0xffff);
+    };
+    const auto wake = [&] {
+        CHECK(render());
+        clearTransfers();
+        present();
+        CHECK(s.pixelBytes == 280 * 240 * 2 && s.light == 73 && scene.count > 1);
+        CHECK(!render());
+    };
+    for (bool power : {false, true}) {
+        enter();
+        now += 5000;
+        clearTransfers();
+        CHECK(!render() && !displayVisible() && s.light == 0);
+        CHECK(idle.touchMode() == TouchMode::wakeOnly && idle.nextWake() == UINT64_MAX);
+        CHECK(!core.brightnessRestorePending() && !render() && s.pixelBytes == 0);
+        if (power)
+            CHECK(idle.postInput(core, {InputKind::press, 1, core.runtime().generation()}) ==
+                Error::cancelled);
+        else
+            idle.doubleTap();
+        wake();
+    }
+
+    // The adapter may reject a target even with PWM stopped. Core must not
+    // wake repeatedly while asleep, and neither output path may reuse 100%.
+    enter();
+    rejectBrightness = true;
+    now += 5000;
+    clearTransfers();
+    CHECK(!render() && core.brightnessRestorePending() && !displayVisible());
+    CHECK(!render() && core.nextWake(idle.schedulingState()) == now + 1000);
+    now += 1000;
+    CHECK(!render() && core.brightnessRestorePending());
+    CHECK(core.nextWake(idle.schedulingState()) > now + 1000 && !s.pixelBytes);
+    idle.doubleTap();
+    CHECK(!render() && idle.touchMode() == TouchMode::blocked);
+    CHECK(idle.nextWake() == UINT64_MAX && core.nextWake(idle.schedulingState()) == now + 1000);
+    now += 1000;
+    CHECK(!render() && !s.pixelBytes && !s.light);
+    CHECK(core.nextWake(idle.schedulingState()) == now + 1000);
+    rejectBrightness = false;
+    now += 1000;
+    wake();
+
+    // A failed shutdown leaves the flashlight open until the next confirmed off.
+    enter();
+    now += 5000;
+    s.failBacklight = true;
+    CHECK(render() && !idle.visible());
+    s.failBacklight = false;
+    present();
+    CHECK(scene.count == 1 && s.light == 100);
+    CHECK(!render());
+
+    // PWR closes the light. A failed return must never light a normal frame at 100%.
+    s.failBacklight = true;
+    clearTransfers();
+    idle.postInput(core, {InputKind::press, 1, core.runtime().generation()});
+    CHECK(core.brightnessRestorePending());
+    CHECK(!render() && !idle.visible() && idle.nextWake() == UINT64_MAX);
+    CHECK(core.scene(scene) == Error::ok && scene.count > 1);
+    displayScene(core, scene); // Even a direct synchronous frame is suppressed.
+    CHECK(!s.pixelBytes && !displayVisible());
+    CHECK(core.nextWake(idle.schedulingState()) == now + 1000);
+    now += 999;
+    CHECK(!render() && !s.pixelBytes);
+    s.failBacklight = false;
+    ++now;
+    wake();
+
+    Session owner{true, true, 1};
+    const auto profile = [&](std::string_view name) {
+        Writer request;
+        request.text("power_profile");
+        request.text(name);
+        const auto reply = core.handle({Method::settings_set, 1, false, request.data}, owner);
+        CHECK(Reader{reply.payload}.n(2) == 0);
+        CHECK(render());
+        present();
+    };
+    enter();
+    profile("night");
+    CHECK(scene.count == 1 && s.light == 10);
+    now += 5000;
+    CHECK(!render() && !displayVisible());
+    idle.doubleTap();
+    CHECK(render());
+    present();
+    CHECK(scene.count > 1 && s.light == 10);
+    now += 1000;
+    profile("balanced");
+    CHECK(s.light == 73);
+
+    // A role replacement can close the panel before the next ordinary tick.
+    enter();
+    Writer selection;
+    selection.n(unsigned(Role::clock), 1);
+    selection.text("system.clock/main");
+    const auto reply = core.handle({Method::role_set, 1, false, selection.data}, owner);
+    CHECK(Reader{reply.payload}.n(2) == 0);
+    CHECK(render());
+    present();
+    CHECK(s.light == 73 && scene.count > 1);
+}
+
 void guardTests(flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t &now) {
     using namespace flint;
     const auto generation = core.runtime().generation();
@@ -739,7 +874,7 @@ void guardTests(flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t 
     };
     const auto blank = [&] {
         now += 5000;
-        CHECK(!idle.render(core.tick(), now, 5, true, false, false));
+        CHECK(!idle.render(core.tick(), now, 5, true, false, false, &core));
         CHECK(idle.touchMode() == TouchMode::wakeOnly && !displayVisible());
     };
     const auto presentLock = [&] {
@@ -869,7 +1004,10 @@ void settingsTests(const char *temp, const char *factory) {
         uint64_t now = 0;
         Platform platform;
         platform.monotonic = [&] { return now; };
-        platform.brightness_apply = displayBrightness;
+        bool rejectBrightness = false;
+        platform.brightness_apply = [&](unsigned value) {
+            return rejectBrightness ? Error::io_error : displayBrightness(value);
+        };
         platform.system_ui = true;
         platform.require_factory = true;
         platform.read_only_factory = true;
@@ -923,6 +1061,7 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         CHECK(s.light == 73);
 
+        flashlightTests(core, idle, now, rejectBrightness);
 #ifdef FLINT_ENABLE_LUA
         guardTests(core, idle, now);
         // Drive the real editor, scheduler and display with a muted one-shot alarm.
@@ -987,7 +1126,7 @@ void settingsTests(const char *temp, const char *factory) {
         const auto clockGeneration = core.runtime().generation();
         now += 5000;
         core.tick();
-        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging(), &core));
         CHECK(!idle.visible() && !s.light);
         now = deadline - 1;
         core.tick();
@@ -1062,7 +1201,7 @@ void settingsTests(const char *temp, const char *factory) {
         // Calendar entries have no alert and must leave a dark panel asleep.
         now += 5000;
         core.tick();
-        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.render(false, now, 5, true, false, core.alarmRinging(), &core));
         CHECK(!idle.visible() && !s.light);
         clearTransfers();
         constexpr uint64_t eventEpoch = 1793599200;

@@ -8,7 +8,19 @@ Swipe down from the top of the watchface to adjust brightness and sound. Start i
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/746ad0a7dfe14c1a8e51fc261bd6b49ecd6a3ab7/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/b22ca85a500a640b4c120040d2c3820fe423591f/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+
+In **Settings**, tap **Power →** in the top row. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
+
+| Profile | Effect |
+|---|---|
+| Balanced | Use your preferences. This is the default on first boot. |
+| Performance | Request frames more frequently during menu transitions, scrolling and the splash. Reduced motion takes precedence. |
+| Economy | Limit brightness to 40%. |
+| Watch only | Limit brightness to 20% and use the built-in clock. Swipe down from the top and tap **Exit** to restore Balanced and your saved watch face. |
+| Night | Limit brightness to 10% and silence new app sounds. The system alarm and countdown sound unless muted. |
+
+The last three profiles pause background services and disable system animations and seconds on the built-in clock. Switching profiles preserves your preferences and Bluetooth state. When you drag the slider, Quick settings shows the requested brightness. After release it shows the limited level acknowledged by the driver.
 
 In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
 
@@ -27,7 +39,7 @@ which reads coordinates over the shared I2C bus and notifies Core. The Core owne
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
 Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
 the first frame already belong to the newly opened application.
-With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/746ad0a7dfe14c1a8e51fc261bd6b49ecd6a3ab7/docs/en/ARCHITECTURE.md).
+With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/b22ca85a500a640b4c120040d2c3820fe423591f/docs/en/ARCHITECTURE.md).
 
 The first tap on the built-in Apps panel can start while Core launches the menu
 shown in the preview. Before the next `tick`, Core checks the generation and contact

@@ -34,6 +34,7 @@ struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
     bool failBacklight{};
     unsigned light{};
+    std::vector<unsigned> backlightLevels;
     int backlightCalls{}, backlightAtTransfer{};
     int failTransfer{}, attempts{}, allocations{}, failAllocationAt{}, frees{}, busFrees{},
         deviceRemovals{};
@@ -937,6 +938,41 @@ void settingsTests(const char *temp, const char *factory) {
         checkLastPage();
         CHECK(!idle.visible() && !s.light && s.pixelWrites == 0);
 #endif
+        set("power_profile", "night");
+        set("brightness_manual", "10");
+    }
+
+    // appSetup prepares the panel before Core loads the durable settings.
+    for (bool powerOn : {true, false}) {
+        auto &s = fake();
+        s.light = 0; // Hardware initialization starts PWM at duty zero.
+        s.backlightLevels.clear();
+        uint64_t now = 0;
+        Platform platform;
+        platform.monotonic = [&] { return now; };
+        platform.power_on = powerOn;
+        platform.brightness_apply = displayBrightness;
+        displayBegin();
+        Core core(path.string(), factory, platform);
+        CHECK(core.begin() == Error::ok);
+        FlintRender::Scene scene;
+        CHECK(core.scene(scene) == Error::ok);
+        displayScene(core, scene);
+        // The first boot uses the saved manual level; the restart uses the night cap.
+        CHECK(s.backlightLevels == (std::vector<unsigned>{10}));
+        CHECK(displayOff());
+        clearTransfers();
+        displayScene(core, scene);
+        CHECK(s.backlightLevels == (std::vector<unsigned>{10, 0, 10}));
+        CHECK(s.pixelWrites == 40 && s.backlightAtTransfer == s.attempts);
+        if (powerOn) {
+            Session owner{true, true, 1};
+            Writer payload;
+            payload.text("brightness_manual");
+            payload.text("90");
+            const auto reply = core.handle({Method::settings_set, 1, false, payload.data}, owner);
+            CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+        }
     }
     fs::remove_all(path);
 }
@@ -953,6 +989,8 @@ void displayTests() {
     CHECK(s.pixelBytes == 280 * 240 * 2);
     CHECK(s.pixelWrites == 40);
     CHECK(s.transfers.back().bytes == std::vector<uint8_t>{0x29});
+    CHECK(s.backlightCalls == 0 && !displayVisible());
+    CHECK(displayBrightness(100) == flint::Error::ok);
     CHECK(s.backlightCalls == 1 && s.backlightAtTransfer == s.attempts);
     CHECK(std::all_of(s.gram.begin(), s.gram.end(), [](auto c) { return c == 0x1082; }));
     flint::Core core("", "", {});
@@ -969,13 +1007,14 @@ void displayTests() {
     const auto errors = std::stoul(diagnostics.at("display_errors"));
     s.failBacklight = true;
     displayBegin();
+    CHECK(displayBrightness(10) == flint::Error::source_unavailable);
     s.failBacklight = false;
     displayDiagnostics(diagnostics);
     CHECK(std::stoul(diagnostics.at("display_errors")) == errors + 1);
     clearTransfers();
     const auto allocations = s.allocations;
     displayScene(core, scene);
-    CHECK(s.gram == expected);
+    CHECK(s.gram == expected && s.light == 10);
     CHECK(s.allocations == allocations);
     CHECK(s.pixelBytes == 280 * 240 * 2);
     CHECK(s.transfers.size() == 5 + 40); // Six-row synchronous stripes.
@@ -1033,11 +1072,23 @@ void displayTests() {
     CHECK(s.allocations == allocations + 2); // preferred PSRAM, then internal fallback
     s.failAllocation = true;
     displayBegin();
+    CHECK(!displayVisible());
+    CHECK(displayBrightness(10) == flint::Error::ok && s.light == 10 && displayVisible());
     const auto recoveryPixels = s.gram;
     CHECK(std::any_of(s.gram.begin(), s.gram.end(), [](auto c) { return c != 0x1082; }));
     clearTransfers();
     displayScene(core, scene);
     CHECK(s.transfers.empty() && s.gram == recoveryPixels);
+    // If PWM rejects the initial policy, retry the recovery frame at that level.
+    displayBegin();
+    s.failBacklight = true;
+    s.backlightLevels.clear();
+    CHECK(displayBrightness(10) == flint::Error::source_unavailable);
+    s.failBacklight = false;
+    clearTransfers();
+    displayScene(core, scene);
+    CHECK(s.backlightLevels == (std::vector<unsigned>{10, 10}));
+    CHECK(displayVisible() && s.gram == recoveryPixels && s.pixelWrites == 40);
     s.failAllocation = false;
     s.noPsram = false;
     clearTransfers();
@@ -1079,6 +1130,9 @@ void displayTests() {
     s.failTransfer = 6;
     displayBegin();
     CHECK(s.gram == recoveryPixels && hasCommand(0x29));
+    // Storage failure can bypass Core::begin (no brightness callback).
+    displayRecovery("Storage unavailable");
+    CHECK(displayVisible() && s.light == 100);
     s.failAllocation = false;
     s.failTransfer = 0;
     displayBegin();
@@ -1391,6 +1445,7 @@ esp_err_t gpio_set_level(gpio_num_t pin, uint32_t value) {
 esp_err_t deviceBacklight(unsigned percent) {
     auto &s = fake();
     CHECK(percent <= 100);
+    s.backlightLevels.push_back(percent);
     ++s.backlightCalls;
     s.backlightAtTransfer = s.attempts;
     if (s.failBacklight)

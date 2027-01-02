@@ -5,6 +5,12 @@
 The `flint_spark` profile targets [FlinT Spark on ESP32-S3](../hardware/spark.md).
 Check board markings, memory and GPIO before flashing.
 Use an updated Flare build supporting `DeviceProfile="flint_spark"` to connect.
+
+When the screen is off, press **PWR** briefly or tap the same spot twice in
+quick succession. Lift your finger fully between taps. Once the picture
+appears, tap again to select an item. If touch input is unavailable,
+use **PWR**.
+
 Swipe left from anywhere on the default watch face, including the center, to open the app list.
 
 You can install Ignite packages on a compatible preflashed device. Connect the watch with

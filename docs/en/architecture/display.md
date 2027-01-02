@@ -34,6 +34,8 @@ After successful panel shutdown the hardware worker checks once for a held finge
 
 Wake requires two contacts lasting 32–192 ms each with a 48–320 ms gap from the first release to the second press. The sum of absolute X and Y displacements may reach 8 pixels from each starting point and 24 pixels between starting points. A sampling gap over 48 ms during a contact or a read error cancels the pair. These software thresholds apply to observed reports. Very brief movement between reads may go undetected.
 
+For a zero-contact report the driver ignores release coordinates. On Spark, try two normal taps and then repeat with a fast slide at the end of the second tap. Movement between two reports can still wake the screen.
+
 The worker signals Core once after the second release. Changing input mode clears recognition state, queued touches and stale I²C results. Recognition is disabled during frame recovery. After a full frame the worker probes for contact even without an interrupt. Input resumes after a valid no-contact report.
 
 Diagnostics report successful Core startup and button interrupt registration in `display_idle_ready`. The `display_state` field reflects command results (`on`, `dim`, `off`, `unlit`, `recovery`, `unavailable`). Actual light output and panel signals require device checks.

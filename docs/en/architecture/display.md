@@ -36,8 +36,9 @@ Apps and diagnostics still receive their requested samples. On wake from PWR,
 a double tap or an alarm, the adapter calls `Core::notifyDisplayWake()` before
 preparing the first full frame. Core resumes sampling for automatic brightness
 and checks the current backlight level. Until a new reading arrives, the last
-confirmed brightness applies within the current profile limit. If panel shutdown
-fails, sampling continues.
+confirmed brightness applies within the current profile limit for up to one
+second. If no fresh reading arrives, brightness gradually moves toward the
+configured fallback level. If panel shutdown fails, sampling continues.
 
 After the backlight and panel both shut down successfully, the main task skips time redraw deadlines on the stock watch face. On an idle face this removes up to 60 deadlines per hour for minutes, or 3,600 with seconds enabled. These deadlines can coincide with other work. Timers, alarms, USB, Bluetooth and apps keep their own schedules. The first full frame on wake shows the current time.
 

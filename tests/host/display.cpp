@@ -1073,8 +1073,6 @@ static void ambientLightTests(
                 Error::cancelled);
         if (wake == Wake::doubleTap)
             idle.doubleTap();
-        if (wake == Wake::forced)
-            CHECK(light.setValue(1, sensors::Channel::ambient_light, {}) == Error::ok);
         CHECK(render(wake != Wake::forced));
         CHECK(light.nextWake() != UINT64_MAX && !s.light);
         if (wake == Wake::power) {
@@ -1098,6 +1096,54 @@ static void ambientLightTests(
         CHECK(s.gram == expected);
         render();
     }
+    // A pending conversion must not extend the wake grace period, even with
+    // a finger on the display. Check the driver's actual PWM requests.
+    now += 5000;
+    CHECK(!render() && !s.light);
+    Writer fallback;
+    fallback.text("brightness_fallback");
+    fallback.text("63");
+    const auto updated = core.handle({Method::settings_set, 1, false, fallback.data}, owner);
+    CHECK(Reader{updated.payload}.n(2) == unsigned(Error::ok));
+    CHECK(light.status(1, sensors::Status::pending, Error::source_unavailable) == Error::ok);
+    idle.doubleTap();
+    CHECK(render());
+    s.backlightLevels.clear();
+    present();
+    const auto touch = [&](InputKind kind) {
+        CHECK(idle.postInput(core, {kind, 0, core.runtime().generation(), 140, 120, 0, now}) ==
+            Error::ok);
+        render();
+    };
+    now += 500;
+    touch(InputKind::touch_down);
+    now += 499;
+    render();
+    CHECK(s.backlightLevels == std::vector<unsigned>{73});
+    ++now;
+    render();
+    CHECK(s.light == 68 && idle.visible());
+    now += 1000;
+    touch(InputKind::touch_up);
+    CHECK(s.backlightLevels == (std::vector<unsigned>{73, 68, 63}));
+    light.available(1, true);
+    // Core applies brightness before polling the backend in the same tick.
+    const auto before = light.sampleCount();
+    now += 1000;
+    render();
+    CHECK(s.light == 63 && light.sampleCount() == before + 1);
+    render();
+    CHECK(s.light == 68);
+    now += 1000;
+    render();
+    CHECK(s.light == 73);
+    now += 5000;
+    CHECK(!render() && !s.light);
+    CHECK(light.setValue(1, sensors::Channel::ambient_light, {}) == Error::ok);
+    idle.doubleTap();
+    CHECK(render());
+    present();
+    render();
     // Keep 73% through the first frame, then follow the fresh dark-room sample.
     now += 1000;
     render();
@@ -1180,12 +1226,6 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         CHECK(s.light == 73);
 
-        set("brightness_fallback", "73");
-        set("brightness_mode", "automatic");
-        ambientLightTests(core, light, now, owner);
-        set("brightness_mode", "manual");
-        core.tick();
-        CHECK(light.nextWake() == UINT64_MAX);
         flashlightTests(core, idle, now, rejectBrightness);
 #ifdef FLINT_ENABLE_LUA
         guardTests(core, idle, now);
@@ -1391,6 +1431,44 @@ void settingsTests(const char *temp, const char *factory) {
 #endif
         set("power_profile", "night");
         set("brightness_manual", "10");
+    }
+
+    {
+        uint64_t now = 0;
+        sensors::Simulation light;
+        sensors::Source source;
+        source.id = 1;
+        source.channels = sensors::bit(sensors::Channel::ambient_light);
+        CHECK(light.add(source) == Error::ok);
+        CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
+        Platform platform;
+        platform.sensors = &light;
+        platform.monotonic = [&] { return now; };
+        platform.brightness_apply = displayBrightness;
+        platform.system_ui = true;
+        platform.read_only_factory = true;
+        displayBegin();
+        Core core((path / "ambient").string(), factory, platform);
+        CHECK(core.begin() == Error::ok);
+        Session owner{true, true, 1};
+        for (auto [key, value] : {std::pair{"brightness_manual", "73"},
+                 std::pair{"brightness_fallback", "73"}, std::pair{"brightness_mode", "automatic"}}) {
+            Writer payload;
+            payload.text(key);
+            payload.text(value);
+            const auto result = core.handle({Method::settings_set, 1, false, payload.data}, owner);
+            CHECK(Reader{result.payload}.n(2) == unsigned(Error::ok));
+            now += 1000;
+            core.tick();
+        }
+        ambientLightTests(core, light, now, owner);
+        Writer manual;
+        manual.text("brightness_mode");
+        manual.text("manual");
+        const auto result = core.handle({Method::settings_set, 1, false, manual.data}, owner);
+        CHECK(Reader{result.payload}.n(2) == unsigned(Error::ok));
+        core.tick();
+        CHECK(light.nextWake() == UINT64_MAX);
     }
 
     // appSetup prepares the panel before Core loads the durable settings.

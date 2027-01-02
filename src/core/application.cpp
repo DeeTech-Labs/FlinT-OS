@@ -123,10 +123,10 @@ flint::Error corePostInput(flint::InputEvent event) {
     if (xTaskGetCurrentTaskHandle() != coreTask || !core)
         return flint::Error::invalid_state;
 #if FLINT_DISPLAY_IDLE
-    if (!displayIdle.accepts(event))
-        return flint::Error::cancelled;
-#endif
+    return displayIdle.postInput(*core, event);
+#else
     return core->postInput(event);
+#endif
 }
 void appSetup(bool trustReady) {
     expectBleInitialization = trustReady && BleSupported;

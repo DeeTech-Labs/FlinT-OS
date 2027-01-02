@@ -21,7 +21,12 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/en/SYSTEM-CALENDAR.md).
+To compare times in different cities, install the separate
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/docs/en/WORLD-CLOCK.md) package with Flare.
+Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
+**Save**. Store up to three offsets. Adjust them manually for daylight saving time.
+
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -70,6 +75,17 @@ Swipe down from the top of the watch face and tap **Use Economy**.
 **Turn economy off** always returns to Balanced. In **Watch only**, tap
 **Exit** for Balanced or **Economy** to go straight to Economy. Either
 choice closes the panel.
+
+With quick settings open, swipe left across the buttons below the brightness
+slider. The Bluetooth line shows the radio setting. It does not indicate
+whether Flare is connected.
+
+- **Flashlight** fills the screen with white. Tap to return. Brightness and
+  the display timeout stay the same.
+- **Lock** guards against accidental taps. Hold **Unlock** for two seconds
+  and release when prompted. You can also press **PWR** briefly while the
+  display is on. If the screen is off, first wake it with a double tap or
+  a separate **PWR** press.
 
 The profile configures manual brightness and buzzer mute. Without an external ambient
 light sensor, enabling automatic brightness returns `not_supported`.

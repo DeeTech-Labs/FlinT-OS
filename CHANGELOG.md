@@ -9,6 +9,9 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or check the Bluetooth setting. Flash the matching factory image for `system.status` v6.
+- Install World Clock separately to compare local time with up to three UTC offsets. The app follows time and format changes without reopening.
+- Unlock touch input on Spark with PWR or a two-second hold and release. When the display is off, a double tap or the first PWR press wakes it with the guard still active.
 - Wake the Spark screen with two short taps in the same spot. The watch consumes the wake gesture before resuming app input. PWR also wakes the screen.
 - Measure Spark IMU axis directions in six stationary positions and review device sample intervals offline with [check_imu_poses.py](docs/en/development/testing.md#spark-imu-orientation).
 - Select Balanced, Performance, Economy, Watch only or Night on Spark or in Flare. Brightness limits, background service pauses and reduced motion follow the selected profile. Watch only has a local exit through Quick settings.

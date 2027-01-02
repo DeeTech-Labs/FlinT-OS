@@ -8,7 +8,7 @@ Swipe down from the top of the watchface to adjust brightness and sound. Start i
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
 In **Settings**, tap **Power →** in the top row. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
 
@@ -30,6 +30,8 @@ Open **Apps → Events** using the notebook icon. The optional **Calendar** exam
 
 To wake a dark Spark display, tap twice briefly in the same spot or press and release **PWR**. The system consumes both taps or the first PWR press, hold and release. A single tap, swipe or BOOT press leaves the screen off. Lift any finger already on the screen before tapping again. A Bluetooth code comparison, alarm or countdown alert wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
 
+To prevent accidental taps, swipe down from the top of the watchface, swipe left in Quick settings and tap **Lock touch input**. If the screen goes dark, double-tap or press **PWR** once to wake it. Wait for the lock screen to appear, then press **PWR** to unlock and return to the tools page. You can also hold **Unlock** for two seconds and lift your finger when **Release** appears. Moving off the button or losing contact cancels the hold.
+
 Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. With `reduce_motion=1`, Apps opens on release without moving the clock. The list scrolls without overscroll or inertia and the boot mark appears immediately.
 
 `Platform::system_ui` enables touch messages for operations/errors/pairing. Bytes and phases reflect real operations; before publication, local Cancel rejects subsequent chunks/commit until a new install_begin. Atomic publication already started cannot be cancelled. An owner-thread paint sink presents “Removing data” before synchronous removal; the normal loop then shows the result without an invented percentage. Flare retains permission and dangerous remote-action confirmation. Recovery bounds its failure text and provides USB/Flare instructions using built-in fonts, without Core, filesystem or framebuffer.
@@ -39,7 +41,7 @@ which reads coordinates over the shared I2C bus and notifies Core. The Core owne
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
 Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
 the first frame already belong to the newly opened application.
-With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/en/ARCHITECTURE.md).
+With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/docs/en/ARCHITECTURE.md).
 
 The first tap on the built-in Apps panel can start while Core launches the menu
 shown in the preview. Before the next `tick`, Core checks the generation and contact

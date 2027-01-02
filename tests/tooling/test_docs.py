@@ -67,6 +67,57 @@ class SdkGuideLinks(unittest.TestCase):
                     self.assertEqual(self.guide.read_bytes(), expected.encode())
                     self.assertEqual(docs.check(self.root, PIN), [])
 
+    def test_quoted_fences_preserve_examples_and_sync_only_visible_links(self):
+        old = f"{REPO}{'b' * 40}/docs/ru/SYSTEM-CALENDAR.md#события"
+        new = old.replace("b" * 40, PIN)
+        for marker in ("`", "~"):
+            fence = marker * 3
+            for opening, continuation in (("> ", "> "), ("> > - ", "> >   "), ("- > ", "  > ")):
+                for newline in ("\n", "\r\n"):
+                    with self.subTest(marker=marker, opening=opening, newline=newline):
+                        example = newline.join((
+                            f"{opening}{fence}md",
+                            f"{continuation}[Пример]({old})",
+                            f'{continuation}<img src="{old}">',
+                            f"{continuation}[literal](missing.md)",
+                            f"{continuation}{fence}",
+                        ))
+                        document = f"[До]({old})\r\n\n{example}{newline}\n[После]({old})"
+                        self.guide.write_bytes(document.encode())
+                        errors = docs.check(self.root, PIN)
+                        self.assertEqual(len(errors), 2)
+                        self.assertTrue(all(old in error for error in errors))
+                        self.assertEqual(self.guide.read_bytes(), document.encode())
+                        expected = f"[До]({new})\r\n\n{example}{newline}\n[После]({new})"
+                        for _ in range(2):
+                            self.assertEqual(docs.check(self.root, PIN, sync=True), [])
+                            self.assertEqual(self.guide.read_bytes(), expected.encode())
+
+    def test_source_offsets_follow_commonmark_lines(self):
+        old = f"{REPO}{'b' * 40}/docs/ru/SYSTEM-CALENDAR.md#события"
+        # A Unicode line separator does not advance a CommonMark source line.
+        prefix = (f"Заголовок\u2028текст\r\r>     [Пример]({old})\r\n\n"
+                  f"> ~~~\r> [Код]({old})\r> ~~~\r")
+        self.guide.write_bytes((prefix + f"> [Ссылка]({old})").encode())
+        self.assertEqual(docs.check(self.root, PIN, sync=True), [])
+        self.assertEqual(self.guide.read_bytes(),
+                         (prefix + f"> [Ссылка]({old.replace('b' * 40, PIN)})").encode())
+
+    def test_unclosed_fence_ends_with_its_container(self):
+        for opening, continuation, following in (
+            ("> ```md", "> ", ""),
+            ("> > ~~~md", "> > ", "> "),
+            ("> - ```md", ">   ", "> - "),
+        ):
+            with self.subTest(opening=opening):
+                document = (f"{opening}\n{continuation}[literal](hidden.md)\n"
+                            f"{following}[visible](missing.md)\n")
+                self.guide.write_bytes(document.encode())
+                errors = docs.check(self.root, PIN, sync=True)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("missing.md", errors[0])
+                self.assertEqual(self.guide.read_bytes(), document.encode())
+
     def test_only_a_matching_fence_closes_the_example(self):
         for marker, other in (("`", "~"), ("~", "`")):
             with self.subTest(marker=marker):

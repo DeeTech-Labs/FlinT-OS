@@ -8,6 +8,7 @@ Use the SDK pinned in `platform/` with contract `0x20261115` and profile `flint_
 Run from the repository root in a configured C++/Python environment. OS host tests and the pinned SDK use separate build directories.
 
 ```sh
+python3 -m pip install -r tools/requirements-docs.txt
 python3 -m unittest discover -s tests/tooling -v
 python3 tools/check_docs.py
 cmake -S tests/host -B build/host -DCMAKE_BUILD_TYPE=Debug

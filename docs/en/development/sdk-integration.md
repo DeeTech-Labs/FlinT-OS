@@ -12,7 +12,7 @@ SDK owns generation: `cmake/FlintGenerate.cmake` creates registries and packages
 
 When updating the SDK, stage the revision with `git add platform`. Run `python3 tools/check_docs.py --sync-sdk-links`, review the changes to the README and guides, and stage the updated documents in the same commit. Without this flag the checker only reads files.
 
-Examples in backtick or tilde fences are preserved. The checker skips links and headings inside those blocks. It respects up to three leading spaces and the length of the opening fence.
+Install the documentation checker dependency with `python3 -m pip install -r tools/requirements-docs.txt`. It uses CommonMark block boundaries to skip code examples inside quotes and lists, including indented code and backtick or tilde fences. Synchronization preserves the original line endings and the bytes of each example.
 
 IgniteSDK `746ad0a` generates 14 factory packages for Spark. The 192 KiB `factory` partition must fit the packages and LittleFS metadata. With Lua and the Spark background policy, the stock Apps list has six entries. Only `system.calendar/main` appears as **Events**. The day, editor and keyboard views open within the app. Events are saved to the package’s private file in `storage`. Each view fits the same 48 KiB internal memory and 4096-instruction limits. The `display_settings` host test opens Events from Apps, saves an entry and checks that the display stays off at its scheduled time.
 

@@ -26,7 +26,7 @@ cmake --build platform/build/docs-sdk --config Debug
 ctest --test-dir platform/build/docs-sdk -C Debug --output-on-failure
 ```
 
-Для OS дополнительно `python3 -m unittest discover -s tests/tooling -v`; для Flare — CTest основной сборки и тесты каталогов локализации. Обычные тесты автономны; проверки физического USB/BLE запускаются отдельно и явно. Не добавляйте реальные учётные данные, каталоги сборки, аппаратные захваты и личные настройки Qt Creator.
+Для OS установите зависимости проверки документации командой `python3 -m pip install -r tools/requirements-docs.txt` и выполните `python3 -m unittest discover -s tests/tooling -v`. Для Flare запустите CTest основной сборки и тесты каталогов локализации. Обычные тесты автономны. Проверки физического USB/BLE запускаются отдельно и явно. Не добавляйте реальные учётные данные, каталоги сборки, аппаратные захваты и личные настройки Qt Creator.
 
 ## Изменения и оформление
 

@@ -10,7 +10,7 @@
 - [Companion](companion-protocol.md).
 - [Repository layout](../development/repository-layout.md).
 - [Diagnostics](../development/testing.md).
-- [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/ARCHITECTURE.md).
+- [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6581725c3258f1d7e7bf40a288f9e6d94903ec14/docs/en/ARCHITECTURE.md).
 
 Settings belong in `config/`, hardware module implementations in `src/modules/`. Selected headers, version and factory packages are generated into the build directory: `generated/` and `factory/`. OS generation does not place these artifacts in source directories.
 

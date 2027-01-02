@@ -8,9 +8,11 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 ## [Unreleased]
 
-The first 0.4.0 preview uses IgniteSDK `10d3408`. It keeps OS API 1 and Companion protocol 1.
+The second 0.4.0 preview uses IgniteSDK `6581725`. It keeps OS API 1 and Companion protocol 1.
 
 ### Added
+- Set the local date and time directly on Spark. Confirm the displayed value with a separate tap. If the RTC write cannot be confirmed, check the time after restarting. The date of the last confirmed Companion sync is preserved.
+- Install World Clock v4 to recognize manually set time and keep saved offsets. Update the firmware and factory packages together for Settings v12 and Status v11.
 - Spark’s one-minute `--quick` report now records available display, BLE, Lua, touch, worker, I²C and USB activity alongside each memory sample.
 - Install Notes through Ignite Hub to keep up to four short notes on Spark. The firmware now supports the bounded UTF-8 cursor for apps that request it.
 - Set a separate fallback level for automatic brightness in Settings → Display → Brightness. Update the Spark firmware and factory packages together.

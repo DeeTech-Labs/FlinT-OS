@@ -6,6 +6,8 @@
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "hardware/button_state.h"
+#include "hardware/touch_records.h"
+#include "input/touch_state.h"
 #include "hardware/peripherals.h"
 #include "modules/st7789/st7789.h"
 #include <array>
@@ -1248,6 +1250,166 @@ static void ambientLightTests(
 }
 
 #ifdef FLINT_ENABLE_LUA
+void manualClockTests(
+    const std::filesystem::path &root, const char *factory, bool prior, bool timeout) {
+    using namespace flint;
+    auto &s = fake();
+    if (!prior)
+        s.failAllocationAt = s.allocations + 2;
+    displayBegin();
+    CHECK(prior || s.allocations == s.failAllocationAt);
+    s.failAllocationAt = 0;
+    uint64_t now = 1000;
+    unsigned writes = 0;
+    Platform platform;
+    platform.system_ui = true;
+    platform.monotonic = [&] { return now + s.ioTime; };
+    platform.brightness_apply = displayBrightness;
+    platform.rtc_read = [](uint64_t &epoch) {
+        epoch = 1700000000;
+        return Error::ok;
+    };
+    platform.rtc_set = [&](uint64_t epoch, uint64_t &token) {
+        CHECK(epoch >= 1700000000 && epoch < 4102444800);
+        token = ++writes;
+        return Error::ok;
+    };
+    unsigned polls = 0;
+    bool complete = false;
+    platform.rtc_result = [&](uint64_t token, bool &ready) {
+        CHECK(token == 1);
+        ++polls;
+        ready = complete;
+        return Error::ok;
+    };
+    CHECK(std::filesystem::create_directory(root));
+    Core core(root.string(), factory, platform);
+    CHECK(core.begin() == Error::ok);
+    core.tick();
+    FlintRender::Scene scene;
+    const auto frame = [&] {
+        CHECK(core.scene(scene) == Error::ok);
+        displayScene(core, scene);
+    };
+    const auto tap = [&](int16_t x, int16_t y) {
+        for (auto kind : {InputKind::touch_down, InputKind::touch_up}) {
+            now += 33;
+            CHECK(core.postInput({kind, 0, core.runtime().generation(), x, y, 0,
+                      platform.monotonic()}) == Error::ok);
+            core.tick();
+        }
+    };
+    const auto confirm = [&] {
+        CHECK(core.launch("system.settings", "main") == Error::ok);
+        core.tick();
+        frame();
+        tap(120, 75);
+        frame();
+        tap(140, 187);
+        frame();
+        tap(225, 140);
+        frame();
+        tap(195, 200);
+        CHECK(core.frameAcknowledgementPending());
+        CHECK(core.scene(scene) == Error::ok);
+    };
+    for (int failure : {1, 45, 46, 0}) {
+        confirm();
+        CHECK(displayOff());
+        clearTransfers();
+        s.failTransfer = failure;
+        s.failBacklight = !failure;
+        displayScene(core, scene);
+        s.failTransfer = 0;
+        s.failBacklight = false;
+        CHECK(!core.frameAcknowledgementPending());
+        CHECK(failure == 1 || failure == 45 ? displayInRecovery() : !displayVisible());
+        tap(120, 140);
+        CHECK(writes == 0);
+    }
+
+    confirm();
+    const auto stale = scene;
+    frame();
+    tap(195, 200);
+    frame();
+    tap(195, 200);
+    CHECK(core.frameAcknowledgementPending());
+    displayScene(core, stale);
+    CHECK(core.frameAcknowledgementPending());
+    clearTransfers();
+    frame();
+    CHECK(!core.frameAcknowledgementPending() && s.pixelWrites == 40);
+    const auto shown = platform.monotonic();
+    hardware::TouchRecords records;
+    input::TouchState state;
+    const auto generation = core.runtime().generation();
+    const auto push = [&](uint64_t at, bool down) {
+        records.push({at, generation, 120, 140, true, down});
+    };
+    const auto drain = [&] {
+        std::array<hardware::RawTouch, 16> batch{};
+        bool lost{};
+        const auto count = records.drain(batch, lost);
+        const auto post = [](void *context, InputEvent event) {
+            return static_cast<Core *>(context)->postInput(event);
+        };
+        if (lost)
+            state.sample(false, false, 0, 0, generation, platform.monotonic(), post, &core);
+        for (size_t i = 0; i < count; ++i) {
+            const auto &r = batch[i];
+            state.sample(r.valid, r.down, r.x, r.y, generation, r.at, post, &core);
+        }
+        core.tick();
+    };
+    // The initial contact can precede the final PWM call or share its timestamp.
+    // A later stationary report must not replace that first timestamp.
+    const auto down = prior ? shown - 1 : shown;
+    push(down, true);
+    push(shown + 1, true);
+    push(shown + 2001, false);
+    now += 2100;
+    drain();
+    CHECK(writes == 0);
+
+    push(shown + 2101, true);
+    ++now;
+    drain();
+    for (unsigned i = 0; i < 17; ++i)
+        records.push({shown + 2102 + i, generation, 0, 0, false, false});
+    push(shown + 2200, false);
+    now += 100;
+    drain();
+    CHECK(records.overflows() == 1 && writes == 0);
+
+    push(shown + 2202, true);
+    ++now;
+    drain();
+    CHECK(writes == 0);
+    push(shown + 4202, false);
+    push(shown + 4203, false);
+    now += 2001;
+    drain();
+    CHECK(writes == 1);
+    const auto contains = [&](std::string_view text) {
+        CHECK(core.scene(scene) == Error::ok);
+        return std::string_view(reinterpret_cast<const char *>(scene.data), scene.used)
+                   .find(text) != std::string_view::npos;
+    };
+    CHECK(contains("Writing to RTC"));
+    now += 50;
+    core.tick();
+    CHECK(polls > 0 && contains("Writing to RTC"));
+    const auto pendingPolls = polls;
+    complete = true;
+    now += timeout ? 4950 : 50;
+    core.tick();
+    CHECK(writes == 1 && !contains("Writing to RTC"));
+    CHECK(contains("Time set") == timeout);
+    CHECK(contains("RTC unconfirmed") == timeout);
+    CHECK(timeout ? polls == pendingPolls : polls > pendingPolls);
+}
+
 void removalTests(const std::filesystem::path &root, const char *factory, bool prior) {
     using namespace flint;
     namespace fs = std::filesystem;
@@ -1907,6 +2069,8 @@ void settingsTests(const char *temp, const char *factory) {
         }
     }
 #ifdef FLINT_ENABLE_LUA
+    manualClockTests(path / "clock-prior", factory, true, false);
+    manualClockTests(path / "clock-single", factory, false, true);
     removalTests(path / "prior", factory, true);
     removalTests(path / "single", factory, false);
 #endif

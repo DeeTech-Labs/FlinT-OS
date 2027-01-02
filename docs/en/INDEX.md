@@ -2,13 +2,13 @@
 
 [Project](../../README.md) · [Русский](../ru/README.md)
 
-[Ecosystem audience index](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c9ff0abcd888ce076ba515441dd678212dbff64d/docs/en/INDEX.md).
+[Ecosystem audience index](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/746ad0a7dfe14c1a8e51fc261bd6b49ecd6a3ab7/docs/en/INDEX.md).
 
 ## Tutorials
 
 - [Device user: connection, management, recovery](getting-started/device-use.md).
 - [Firmware developer: first build](getting-started/building.md).
-- [Ignite developer: first app](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c9ff0abcd888ce076ba515441dd678212dbff64d/docs/en/APP-QUICKSTART.md).
+- [Ignite developer: first app](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/746ad0a7dfe14c1a8e51fc261bd6b49ecd6a3ab7/docs/en/APP-QUICKSTART.md).
 
 ## How-to guides
 
@@ -29,7 +29,7 @@
 
 - [Ownership/entry points](architecture/overview.md), [display/recovery](architecture/display.md).
 - [Input/system UI](architecture/input-and-system-ui.md), [BLE lifecycle](architecture/ble-lifecycle.md).
-- [Shared SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c9ff0abcd888ce076ba515441dd678212dbff64d/docs/en/PLATFORM-GUIDE.md).
+- [Shared SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/746ad0a7dfe14c1a8e51fc261bd6b49ecd6a3ab7/docs/en/PLATFORM-GUIDE.md).
 
 ## Project and validation boundaries
 

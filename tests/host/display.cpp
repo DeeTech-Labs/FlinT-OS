@@ -1441,6 +1441,62 @@ void removalTests(const std::filesystem::path &root, const char *factory, bool p
     tap(202);
     core.tick();
 
+    // The panel is on, but Recovery must never expose the hidden launcher.
+    firmware::DisplayIdle guard([] { return true; });
+    const auto generation = core.runtime().generation();
+    const auto post = [&](InputKind kind, int key = 0) {
+        return guard.postInput(core, {kind, key, generation, 100, 40, 0, platform.monotonic()});
+    };
+    const auto render = [&] {
+        return guard.render(core.tick(), platform.monotonic(), 5, true, false, false, &core);
+    };
+    const auto present = [&](bool fail) {
+        read();
+        clearTransfers();
+        s.failTransfer = fail ? 1 : 0;
+        displayScene(core, scene);
+        s.failTransfer = 0;
+        guard.presented(platform.monotonic());
+    };
+    const auto retry = [&] {
+        const auto press = post(InputKind::press, 1);
+        const auto release = post(InputKind::release, 1);
+        const bool repaint = render();
+        CHECK(core.runtime().generation() == generation);
+        CHECK(press == Error::cancelled && release == Error::cancelled && repaint);
+    };
+    const auto blocked = [&] {
+        CHECK(displayVisible() && displayInRecovery() && guard.touchMode() == TouchMode::blocked);
+        CHECK(post(InputKind::touch_down) == Error::cancelled);
+        CHECK(post(InputKind::touch_up) == Error::cancelled);
+        CHECK(post(InputKind::press, 2) == Error::cancelled);
+        CHECK(post(InputKind::hold, 2) == Error::cancelled);
+        CHECK(post(InputKind::release, 2) == Error::cancelled);
+        CHECK(!render() && guard.nextWake() == UINT64_MAX);
+        CHECK(core.nextWake() > platform.monotonic());
+    };
+    render();
+    present(false);
+    CHECK(post(InputKind::press, 2) == Error::ok);
+    CHECK(render());
+    present(true);
+    CHECK(displayInRecovery() && displayVisible());
+    retry();
+    present(true);
+    blocked();
+    retry();
+    present(false);
+    CHECK(guard.touchMode() == TouchMode::active && s.pixelBytes == 280 * 240 * 2);
+    CHECK(!render() && core.runtime().generation() == generation);
+    CHECK(guard.nextWake() == platform.monotonic() + 3000);
+    now += 3000;
+    CHECK(!render() && s.light == 10);
+    CHECK(post(InputKind::touch_down) == Error::ok);
+    CHECK(render() && s.light == 63);
+    CHECK(post(InputKind::touch_cancel) == Error::ok);
+    render();
+    present(false);
+
     // No framebuffer at boot. Once Recovery is visible and the launcher
     // has settled, another failed frame must not schedule an immediate retry.
     s.failAllocation = true;
@@ -1454,6 +1510,11 @@ void removalTests(const std::filesystem::path &root, const char *factory, bool p
     displayScene(core, scene);
     CHECK(core.nextWake() > platform.monotonic());
     CHECK(!core.tick());
+    guard.presented(platform.monotonic());
+    blocked();
+    retry();
+    present(false);
+    blocked();
 }
 #endif
 

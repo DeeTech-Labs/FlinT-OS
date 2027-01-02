@@ -52,7 +52,9 @@ The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, 
 
 If the panel is still dark after the last wake retry, the owner tries to shut it down once. It waits for alerts to clear and requires a working wake source. A visible Recovery screen stays on. A confirmed shutdown pauses automatic brightness sampling and re-enables double tap. If the shutdown fails, sampling continues and PWR can start another wake without a loop of automatic retries.
 
-If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
+While Recovery is visible, Spark blocks touch and BOOT input to the hidden app. PWR requests a fresh frame without sending a key press to the app. Entering Recovery cancels pending button holds and releases, even if the normal screen returns before the user releases the button. Input and the normal dimming timeout resume after the first successful app frame.
+
+If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps or opening Recovery cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
 
 After successful panel shutdown the hardware worker checks once for a held finger. It waits for a CST816 interrupt while idle and samples a short contact at intervals of at least 16 ms. After rejecting movement or a long hold it waits for a release interrupt. The gap between taps requires no timer.
 

@@ -173,7 +173,7 @@ void appSetup(bool trustReady) {
         const auto start = esp_timer_get_time();
         displayScene(*core, scene);
 #if FLINT_DISPLAY_IDLE
-        displayIdle.presented(core->platform().monotonic());
+        displayIdle.presented(core->platform().monotonic(), deviceCancelButtons);
 #endif
         maxFrameUs = std::max(maxFrameUs, uint64_t(esp_timer_get_time() - start));
     };
@@ -459,7 +459,7 @@ void appLoop() {
 #endif
         }
 #if FLINT_DISPLAY_IDLE
-        displayIdle.presented(core->platform().monotonic());
+        displayIdle.presented(core->platform().monotonic(), deviceCancelButtons);
         syncDisplayInput();
 #endif
         maxFrameUs = std::max(maxFrameUs, uint64_t(esp_timer_get_time() - frameStart));

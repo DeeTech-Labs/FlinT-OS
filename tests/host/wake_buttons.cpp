@@ -16,7 +16,7 @@
 int64_t buttonClock{};
 namespace {
 bool pressed[2]{}, failIrq{}, failSample{};
-bool panelOn{true}, dimmed{}, failUndim{};
+bool panelOn{true}, dimmed{}, failUndim{}, recovery{};
 uint64_t generation = 7;
 flint::Error nextError{};
 flint::firmware::DisplayIdle idle([] { return true; });
@@ -96,7 +96,7 @@ bool displayOff() {
     return true;
 }
 bool displayInRecovery() {
-    return false;
+    return recovery;
 }
 static void advance(int ms) {
     buttonClock += ms * 1000;
@@ -211,6 +211,33 @@ int main(int argc, char **) {
             CHECK(!deviceButtonsBusy());
             events.clear();
         };
+
+        // An accepted press loses its hold and pending release across Recovery.
+        // Keep physical debounce so releasing after a successful frame is inert.
+        for (bool queued : {false, true}) {
+            change(true);
+            CHECK(events.size() == 1 && events.front().kind == InputKind::press);
+            if (queued) {
+                nextError = Error::quota_exceeded;
+                change(false);
+            }
+            CHECK(deviceHardwareNextWake() == uint64_t(buttonClock / 1000 + (queued ? 10 : 1000)));
+            recovery = true;
+            idle.presented(buttonClock / 1000, deviceCancelButtons);
+            CHECK(deviceHardwareNextWake() == UINT64_MAX && !render());
+            CHECK(idle.touchMode() == TouchMode::blocked && idle.nextWake() == UINT64_MAX);
+            recovery = false;
+            idle.presented(buttonClock / 1000, deviceCancelButtons);
+            deviceSyncButtons();
+            advance(1200);
+            if (!queued)
+                change(false);
+            CHECK(events.size() == 1 && !deviceButtonsBusy());
+            events.clear();
+            change(true);
+            change(false);
+            pair();
+        }
 
         // Of the two keys only PWR wakes a dark panel. Neither key leaks a hold or release,
         // even if a prompt wakes the panel before debounce completes.

@@ -93,6 +93,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Keep Recovery input from launching a hidden app on Spark. PWR requests a new frame. Pending button holds and releases are cancelled when Recovery appears.
 - Require a new tap after Spark finishes displaying the Launcher removal prompt. A failed display transfer or backlight activation cancels the prompt, including when Recovery appears.
 - Return Spark to sleep if the screen stays dark after all wake retries. A confirmed shutdown pauses automatic brightness sampling and restores double-tap wake. Visible Recovery screens stay on.
 - Restore the previous screen when saving a new launcher or Settings assignment fails. Avoid redundant display updates while the brightness editor is idle or waiting for a driver retry.

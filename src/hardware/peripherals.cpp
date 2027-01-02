@@ -698,6 +698,10 @@ flint::hardware::PowerSample deviceStartupPower() {
 bool deviceButtonsBusy() {
     return powerState.busy() || bootState.busy() || power.pressed() || power.bootPressed();
 }
+void deviceCancelButtons() {
+    powerState.cancelDelivery();
+    bootState.cancelDelivery();
+}
 void deviceSyncButtons() {
     powerState.syncHeld(power.pressed());
     bootState.syncHeld(power.bootPressed());

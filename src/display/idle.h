@@ -23,7 +23,7 @@ public:
     TouchMode touchMode() const {
         if (off_)
             return TouchMode::wakeOnly;
-        return refresh_ ? TouchMode::blocked : TouchMode::active;
+        return refresh_ || displayInRecovery() ? TouchMode::blocked : TouchMode::active;
     }
     void doubleTap() {
         if (off_)
@@ -46,6 +46,11 @@ public:
     // Returning false for a press tells ButtonState that no matching hold or
     // release may be posted, even if the runtime changes during wake.
     bool accepts(const InputEvent &event) {
+        if (displayInRecovery()) {
+            if (event.kind == InputKind::press && event.value == 1)
+                wake_ = true;
+            return event.kind == InputKind::touch_cancel;
+        }
         if (!visible()) {
             if (event.kind == InputKind::press && event.value == 1)
                 wake_ = true;
@@ -72,6 +77,8 @@ public:
                 core->notifyDisplayWake();
             if (!visible())
                 refresh(now);
+            else if (displayInRecovery())
+                dirty = true; // One explicit retry, even if the app is static.
         }
         if (off_)
             return false;
@@ -176,7 +183,11 @@ public:
         return true;
     }
     // Re-arm only after the full frame, DISPON and PWM have all succeeded.
-    void presented(uint64_t now) {
+    void presented(uint64_t now, void (*cancelButtons)() = nullptr) {
+        // Do not deliver a hold or release to the app behind Recovery, even
+        // if the ordinary scene returns before the user releases the key.
+        if (displayInRecovery() && cancelButtons)
+            cancelButtons();
         // A failed scene transfer can still light a complete recovery frame.
         // During wake the normal scene must succeed, even on a static watchface.
         if (!displayVisible() || (refresh_ && displayInRecovery())) {

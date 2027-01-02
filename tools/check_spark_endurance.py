@@ -17,7 +17,7 @@ ACTIVITY = (
     "touch_coalesced", "touch_overflows", "touch_max_us",
     "hardware_worker_loops", "hardware_worker_notifications", "hardware_worker_timed_wakes",
     "hardware_worker_missed_deadlines", "hardware_i2c_transfers", "hardware_i2c_errors",
-    "usb_rx_wakes", "usb_tx_wakes", "usb_read_empty_wakes",
+    "usb_rx_wakes", "usb_tx_wakes", "core_wait_timeouts",
 )
 # Only these firmware literals may enter the report as text.
 STATES = {

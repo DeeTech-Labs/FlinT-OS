@@ -3,6 +3,7 @@
 #include "board/device_config.h"
 #include "core/bridge.h"
 #include "core/storage_volume.h"
+#include "core/wait.h"
 #include "display/display.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -50,7 +51,7 @@ static void syncDisplayInput() {
 static TaskHandle_t coreTask{};
 static uint64_t maxTickUs{}, maxFrameUs{};
 struct Counters {
-    uint64_t loops{}, usbWakes{}, timedWakes{}, bleWakes{}, txWakes{}, sessionWakes{}, requests{},
+    uint64_t loops{}, usbWakes{}, waitTimeouts{}, bleWakes{}, txWakes{}, sessionWakes{}, requests{},
         requestErrors{}, maxRequestUs{}, maxSceneUs{}, maxTouchUs{};
     size_t internalFree{}, internalLargest{}, psramFree{}, psramLargest{};
 };
@@ -254,7 +255,7 @@ void appSetup(bool trustReady) {
         values["request_errors"] = std::to_string(counters.requestErrors);
         values["loop_count"] = std::to_string(counters.loops);
         values["usb_rx_wakes"] = std::to_string(counters.usbWakes);
-        values["usb_read_empty_wakes"] = std::to_string(counters.timedWakes);
+        values["core_wait_timeouts"] = std::to_string(counters.waitTimeouts);
         values["ble_wakes"] = std::to_string(counters.bleWakes);
         values["usb_tx_wakes"] = std::to_string(counters.txWakes);
         values["usb_session_wakes"] = std::to_string(counters.sessionWakes);
@@ -382,14 +383,8 @@ void appLoop() {
         return;
     }
 #endif
-    TickType_t waitTicks = portMAX_DELAY;
-    if (deadline != UINT64_MAX) {
-        const auto delay = deadline <= at ? 0 : deadline - at;
-        waitTicks = TickType_t(std::min<uint64_t>(
-            (delay + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS, portMAX_DELAY - 1));
-    }
-    uint32_t reason = 0;
-    xTaskNotifyWait(0, UINT32_MAX, &reason, waitTicks);
+    const auto reason =
+        flint::firmware::waitForCoreNotification(at, deadline, counters.waitTimeouts);
     ++counters.loops;
     if (reason & CoreWakeUsbRx)
         ++counters.usbWakes;
@@ -399,8 +394,6 @@ void appLoop() {
         ++counters.sessionWakes;
     if (reason & CoreWakeBle)
         ++counters.bleWakes;
-    if (!reason)
-        ++counters.timedWakes;
     usbLinkMaintain();
     bleLinkMaintain();
     if (reason & CoreWakeTouch)

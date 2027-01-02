@@ -102,7 +102,7 @@ all 100 cycles completed. The first failure stops the run, saves the report
 and returns 1.
 
 The report records per-cycle and total durations, opens, acknowledgments and
-completed cycles. `usb_read_empty_wakes` counts main task wait timeouts.
+completed cycles.
 When `diagnostics_truncated=1`, absent counters are omitted.
 At least one of `requests` and `loop_count` is required to check for a possible
 reset. If both are missing the result is inconclusive. A decreasing counter
@@ -149,6 +149,13 @@ available display and BLE states, frame and logic counts, Lua memory use,
 touch, worker and I²C statistics, and USB wakes. When `diagnostics_truncated=1`,
 the firmware omitted some fields. A missing key means the value is unknown.
 Measured zeros are explicit.
+
+`core_wait_timeouts` counts waits by the main Core task that expired before
+a notification arrived. It includes zero-tick checks when a deadline is
+already due. Any successful notification, even with zero bits set, ends
+the wait without increasing the counter. A watch face with a one-second
+timer can increase this count while the screen is off. Use `usb_rx_wakes`
+to track wakeups with a USB receive notification.
 
 For a comparison, run the `--quick` command twice on the same firmware with
 different output filenames. Keep the screen off for the first minute. In

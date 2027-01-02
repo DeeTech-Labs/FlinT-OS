@@ -101,6 +101,7 @@ The first 0.4.0 preview uses IgniteSDK `10d3408`. It keeps OS API 1 and Companio
 
 
 ### Fixed
+- Diagnostics and Spark’s `--quick` report now identify main task notification timeouts as `core_wait_timeouts`. The counter includes expired immediate waits and excludes successful zero-bit notifications.
 - Keep Recovery input from launching a hidden app on Spark. PWR requests a new frame. Pending button holds and releases are cancelled when Recovery appears.
 - Require a new tap after Spark finishes displaying the Launcher removal prompt. A failed display transfer or backlight activation cancels the prompt, including when Recovery appears.
 - Return Spark to sleep if the screen stays dark after all wake retries. A confirmed shutdown pauses automatic brightness sampling and restores double-tap wake. Visible Recovery screens stay on.

@@ -73,11 +73,13 @@ class EnduranceTests(unittest.TestCase):
 
     def test_quick_activity(self):
         idle = dict(display_state="off", display_frames=101, ble_state="advertising",
-                    lua_used_bytes=0, touch_overflows=0, hardware_worker_loops=664)
+                    lua_used_bytes=0, touch_overflows=0, hardware_worker_loops=664,
+                    core_wait_timeouts=0)
 
         def change(index, client):
             values = client.diagnostics.return_value
-            values.update(serial_number="private-serial", logic_package="private-package")
+            values.update(serial_number="private-serial", logic_package="private-package",
+                          usb_read_empty_wakes=91)
             if index == 0:
                 values.update(idle)
             elif index == 1:
@@ -94,7 +96,8 @@ class EnduranceTests(unittest.TestCase):
     def test_invalid_activity_is_rejected_and_redacted(self):
         for key, value in (("display_state", "private-text"), ("ble_state", "private-name"),
                            ("ble_state", 0), ("display_frames", True), ("touch_max_us", -1),
-                           ("lua_peak_bytes", "0"), ("logic_count", 2**64)):
+                           ("lua_peak_bytes", "0"), ("logic_count", 2**64),
+                           ("core_wait_timeouts", False)):
             with self.subTest(key=key, value=value):
                 self.setUp()
                 self.change = lambda i, c: c.diagnostics.return_value.update({key: value})

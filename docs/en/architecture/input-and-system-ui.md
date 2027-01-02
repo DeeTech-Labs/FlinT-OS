@@ -8,7 +8,7 @@ Swipe down from the top of the watchface to adjust brightness and sound. Start i
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-In Settings, open Display to toggle seconds or animations. In Date & time, tap − or + to change the UTC offset in 15-minute steps. Swipe right to return to the list. Tap Language to switch languages or Bluetooth to control the radio. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+In Settings, open Display to toggle seconds or animations. In Date & time, tap − or + to change the UTC offset in 15-minute steps. Swipe right to return to the list. Tap Language to switch languages or Bluetooth to control the radio. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
 Open **Settings → Power**. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
 
@@ -41,7 +41,7 @@ which reads coordinates over the shared I2C bus and notifies Core. The Core owne
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
 Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
 the first frame already belong to the newly opened application.
-With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/ARCHITECTURE.md).
+With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/ARCHITECTURE.md).
 
 The first tap on the built-in Apps panel can start while Core launches the menu
 shown in the preview. Before the next `tick`, Core checks the generation and contact

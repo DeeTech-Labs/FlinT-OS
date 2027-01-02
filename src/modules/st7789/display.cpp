@@ -51,7 +51,7 @@ static_assert(FullRows > 0);
 DMA_ATTR DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
-bool recovery{}, lightReady{};
+bool recovery{}, lightReady{}, bootFrameReady{};
 unsigned brightness = 100, dimStep{};
 uint64_t frames{}, shiftedFrames{}, recoveries{}, errors{}, maxRasterUs{}, maxCopyUs{}, maxSpiUs{};
 uint64_t totalCopyUs{}, totalSpiUs{}, transferredPixels{}, pixelTransfers{};
@@ -362,12 +362,14 @@ bool applyBrightness(unsigned percent, unsigned step) {
 }
 
 // Only a complete background, scene or recovery frame can enable either output.
-bool enableAfterFrame() {
+bool enableAfterFrame(bool bootFrame = false) {
     if (!lightReady)
         dimStep = 0;
     if (!displayEnabled)
         displayEnabled = check(panel.displayOn());
-    return displayEnabled && (lightReady || applyBrightness(brightness, dimStep));
+    // appSetup fills GRAM before Core loads the user's brightness policy.
+    bootFrameReady = bootFrame && displayEnabled && FLINT_HAS_BACKLIGHT;
+    return displayEnabled && (bootFrameReady || lightReady || applyBrightness(brightness, dimStep));
 }
 
 bool fillBackground() {
@@ -412,6 +414,31 @@ void recoveryTextStripe(
         x += glyph.advance;
     }
 }
+void drawRecovery(const char *message, bool bootFrame) {
+    bootFrameReady = false;
+    recovery = true;
+    if (dimStep) {
+        dimStep = 0;
+        lightReady = false;
+    }
+    ++recoveries;
+    havePrevious = false;
+    if (!panel.ready() || !check(panel.setWindow(0, 0, Width, Height)))
+        return;
+    auto *dmaRow = beginRows();
+    for (int y = 0; y < Height; y += FullRows) {
+        const int rows = std::min(FullRows, Height - y);
+        std::fill_n(dmaRow, Width * rows, FlintRender::swap(Background));
+        FlintRender::Canvas stripe(dmaRow, Width, rows, true);
+        recoveryTextStripe(stripe, y, "Recovery", 24, 55, Accent);
+        recoveryTextStripe(stripe, y, message ? message : "", 74, 163, RecoveryColor);
+        recoveryTextStripe(stripe, y, "Connect USB", 180, 208, Accent);
+        recoveryTextStripe(stripe, y, "Open Flare to recover", 207, 238, RecoveryColor);
+        if (!check(panel.writePixels({dmaRow, size_t(Width * rows)})))
+            return;
+    }
+    enableAfterFrame(bootFrame);
+}
 } // namespace
 
 flint::Error displayBrightness(unsigned percent) {
@@ -419,6 +446,12 @@ flint::Error displayBrightness(unsigned percent) {
         return flint::Error::invalid_argument;
     if (!panel.ready())
         return flint::Error::source_unavailable;
+    if (bootFrameReady) {
+        bootFrameReady = false;
+        // Keep the first resolved target for the frame retry if PWM fails.
+        brightness = percent;
+        return applyBrightness(percent, 0) ? flint::Error::ok : flint::Error::source_unavailable;
+    }
     // Never light a pending wake from a settings callback. The owner enables
     // PWM after a complete frame, including a retry of a failed first frame.
     // Core retains the last accepted request on failure. Match that decision
@@ -456,6 +489,7 @@ unsigned displayNextDimStep() {
 }
 
 bool displayOff() {
+    bootFrameReady = false;
     havePrevious = false;
     dimStep = 0;
     lightReady = false;
@@ -469,7 +503,7 @@ bool displayOff() {
 
 void displayBegin() {
     havePrevious = false;
-    displayEnabled = recovery = lightReady = false;
+    displayEnabled = recovery = lightReady = bootFrameReady = false;
     dimStep = 0;
     brightness = 100;
     pixels.reset();
@@ -477,7 +511,7 @@ void displayBegin() {
     if (!check(panel.begin()))
         return;
     if (fillBackground())
-        enableAfterFrame();
+        enableAfterFrame(true);
     // Prefer PSRAM when present. DMA staging always remains internal.
     pixels.reset(static_cast<uint16_t *>(
         heap_caps_malloc(Width * Height * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
@@ -488,7 +522,7 @@ void displayBegin() {
         pixels.reset(static_cast<uint16_t *>(
             heap_caps_malloc(Width * Height * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
     if (!pixels)
-        displayRecovery("Framebuffer unavailable");
+        drawRecovery("Framebuffer unavailable", true);
 }
 
 void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
@@ -496,8 +530,14 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
         displayRecovery("Unsupported canvas size");
         return;
     }
-    if (!pixels || !panel.ready())
+    if (!panel.ready())
         return;
+    if (!pixels) {
+        // A failed boot SPI/PWM transfer can leave the recovery screen dark.
+        if (!displayVisible())
+            displayRecovery("Framebuffer unavailable");
+        return;
+    }
     const auto dirty =
         havePrevious ? frameDirty(scratch.previous, scene) : Bounds{0, 0, Width, Height};
     if (dirty.w <= 0 || dirty.h <= 0) {
@@ -564,28 +604,7 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
 }
 
 void displayRecovery(const char *message) {
-    recovery = true;
-    if (dimStep) {
-        dimStep = 0;
-        lightReady = false;
-    }
-    ++recoveries;
-    havePrevious = false;
-    if (!panel.ready() || !check(panel.setWindow(0, 0, Width, Height)))
-        return;
-    auto *dmaRow = beginRows();
-    for (int y = 0; y < Height; y += FullRows) {
-        const int rows = std::min(FullRows, Height - y);
-        std::fill_n(dmaRow, Width * rows, FlintRender::swap(Background));
-        FlintRender::Canvas stripe(dmaRow, Width, rows, true);
-        recoveryTextStripe(stripe, y, "Recovery", 24, 55, Accent);
-        recoveryTextStripe(stripe, y, message ? message : "", 74, 163, RecoveryColor);
-        recoveryTextStripe(stripe, y, "Connect USB", 180, 208, Accent);
-        recoveryTextStripe(stripe, y, "Open Flare to recover", 207, 238, RecoveryColor);
-        if (!check(panel.writePixels({dmaRow, size_t(Width * rows)})))
-            return;
-    }
-    enableAfterFrame();
+    drawRecovery(message, false);
 }
 
 void displayDiagnostics(flint::Values &values) {

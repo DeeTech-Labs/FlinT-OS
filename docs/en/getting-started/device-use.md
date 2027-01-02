@@ -15,7 +15,7 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component

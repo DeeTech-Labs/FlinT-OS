@@ -1541,6 +1541,22 @@ void displayTests() {
     idleTests(core, canvas, expected);
 
     // Safe start runs before packages and the brightness policy are available.
+    FlintRender::Scene fresh;
+    FlintRender::rect(fresh, 0, 0, 280, 240, 0x2345);
+    const auto checkFirstFrame = [&](unsigned level) {
+        clearTransfers();
+        s.backlightLevels.clear();
+        CHECK(displayBrightness(level) == flint::Error::ok);
+        CHECK(s.backlightLevels.empty() && !s.light && !displayVisible());
+        displayScene(core, fresh);
+        CHECK(s.pixelWrites == 40 && displayVisible() && s.light == level);
+        CHECK(s.backlightLevels == std::vector<unsigned>{level});
+        CHECK(s.backlightAtTransfer == s.attempts);
+        CHECK(
+            std::all_of(s.gram.begin(), s.gram.end(), [](auto color) { return color == 0x2345; }));
+        CHECK(displayOff());
+    };
+    CHECK(displayOff());
     for (bool fallback : {false, true}) {
         s.noPsram = fallback;
         displayBegin();
@@ -1550,7 +1566,7 @@ void displayTests() {
         CHECK(s.pixelWrites == 40 && s.backlightAtTransfer == s.attempts);
         CHECK(s.backlightLevels == std::vector<unsigned>{10});
         CHECK(!displayInRecovery());
-        for (int baseline : {43, 76, 100, 140, 173, 197}) {
+        for (int baseline : {32, 57, 81, 105, 140, 165, 189, 213}) {
             int count = 0;
             for (int y = baseline - 18; y <= baseline + 4; ++y)
                 for (int x = 0; x < 280; ++x)
@@ -1561,19 +1577,18 @@ void displayTests() {
             CHECK(count > 80);
         }
         CHECK(displayOff());
-        CHECK(displayBrightness(10) == flint::Error::ok);
-        clearTransfers();
-        displayScene(core, scene);
-        CHECK(s.pixelWrites == 40 && displayVisible() && s.light == 10);
+        checkFirstFrame(65);
         displayBegin();
         clearTransfers();
-        s.failTransfer = 9;
-        CHECK(!displaySafeStartPrompt() && !displayVisible());
+        s.failTransfer = 26; // First half of the bilingual prompt is already in GRAM.
+        CHECK(!displaySafeStartPrompt() && !displayVisible() && s.pixelWrites == 20);
         s.failTransfer = 0;
+        checkFirstFrame(45);
         displayBegin();
         s.failBacklight = true;
         CHECK(!displaySafeStartPrompt() && !displayVisible());
         s.failBacklight = false;
+        checkFirstFrame(10);
     }
 }
 } // namespace

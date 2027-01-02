@@ -514,12 +514,14 @@ bool displaySafeStartPrompt() {
             stripe.label(Width / 2, baseline - y, reinterpret_cast<const uint8_t *>(text),
                 std::strlen(text), color, FlintRender::Body, true);
         };
-        line(43, "Safe mode?", Accent);
-        line(76, "Release PWR", RecoveryColor);
-        line(100, "then tap PWR", RecoveryColor);
+        line(32, "Safe mode?", Accent);
+        line(57, "You have 5 seconds", RecoveryColor);
+        line(81, "Release PWR", RecoveryColor);
+        line(105, "then tap it once", RecoveryColor);
         line(140, "Безопасный режим?", Accent);
-        line(173, "Отпустите PWR", RecoveryColor);
-        line(197, "и нажмите ещё раз", RecoveryColor);
+        line(165, "У вас 5 секунд", RecoveryColor);
+        line(189, "Отпустите PWR", RecoveryColor);
+        line(213, "и коротко нажмите", RecoveryColor);
         if (!check(panel.writePixels({row, size_t(Width * rows)})))
             return false;
     }

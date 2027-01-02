@@ -15,7 +15,7 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -46,8 +46,14 @@ and wait for confirmation. Core may have accepted the time even if the RTC repor
 
 On Spark, open **Settings → Formats**. Tap a row to switch between 12 and
 24 hours, choose the date order or start the week on Monday or Sunday.
-The date on this page is an example. Tap the language code at the top right
-to switch between English and Russian.
+The Date row shows an example. Last sync below the buttons shows the date
+of the last confirmed synchronization using the current UTC offset. A dash
+means no confirmed date is available. Tap the language code at the top
+right to switch between English and Russian.
+
+If the RTC fails to confirm the write, Last sync keeps the previous date.
+When Spark restarts without a valid RTC reading, the factory watch face
+shows `--:--`. Set the time in Flare.
 
 The stock watch face and its preview use your time and date formats.
 Changing the format through Companion updates an open Events list or editor

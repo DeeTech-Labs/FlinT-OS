@@ -59,8 +59,15 @@ Core uses the cached UTC and monotonic time without accessing I2C.
 A `time_set` request bypasses the polling schedule. While the write is pending,
 a second request is rejected and late readings of the previous time are ignored.
 The worker verifies the write by reading it back before notifying Core.
-If the write fails, Core keeps the synchronized time. The RTC cache remains
+If the write fails, Core keeps counting from the accepted UTC. The RTC cache remains
 unavailable until a successful sync during this boot.
+
+Core records a sync when it observes RTC confirmation before the 5,000 ms
+deadline from request acceptance. Two read-only `settings_get` fields report
+the current time source (`time_source`) and the last successful sync
+(`last_sync_utc`, Unix UTC seconds or `0` if unknown). If saving the history
+fails, diagnostics include `last_sync_storage_error`. On restart, Core reads
+the last saved date.
 
 PWM remains Core-owned. Beep limits:5s continuous,100ms between commands, quiet time at
 least the previous burst, mute defaultfalse persisted by Core. Repeated commands cannot

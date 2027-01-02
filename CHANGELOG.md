@@ -9,7 +9,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
-- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v6.
+- Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
+- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v7.
 - Install World Clock separately to compare local time with up to three UTC offsets. The app follows time and format changes without reopening.
 - Unlock touch input on Spark with PWR or a two-second hold and release. When the display is off, a double tap or the first PWR press wakes it with the guard still active.
 - Wake the Spark screen with two short taps in the same spot. The watch consumes the wake gesture before resuming app input. PWR also wakes the screen.

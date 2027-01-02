@@ -33,7 +33,7 @@ python -m pip install Pillow
 python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build
 ```
 
-Это **только сборка**: плата не нужна. Сборка создаёт `flint_os.bin` и `factory.bin`. Используется закреплённый [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6513317624ae7db99691af4f855f2928000846c2/README.md) из `platform/`. В [инструкции сборки](docs/ru/getting-started/building.md) — настройка ESP-IDF, изолированный каталог сборки и команды `idf.py`.
+Это **только сборка**: плата не нужна. Сборка создаёт `flint_os.bin` и `factory.bin`. Используется закреплённый [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/7cc88a47ce30841b2f2a5e4d96cfbf14acd0882e/README.md) из `platform/`. В [инструкции сборки](docs/ru/getting-started/building.md) — настройка ESP-IDF, изолированный каталог сборки и команды `idf.py`.
 
 ## Прошивка
 
@@ -59,7 +59,7 @@ python tools/select_device.py --device flint_spark --build-dir build/spark --sdk
 - **Разработка:** [архитектура](docs/ru/architecture/overview.md), [Companion USB/BLE](docs/ru/architecture/companion-protocol.md), [добавление модуля](docs/ru/development/extending.md), [инструменты](docs/ru/development/tools.md).
 - **Проект:** [план развития](docs/ru/project/roadmap.md), [история изменений](CHANGELOG.md), [вклад в проект](CONTRIBUTING.md), [поддержка](SUPPORT.md), [безопасность](SECURITY.md), [правила сообщества](CODE_OF_CONDUCT.md).
 
-[Сайт FlinT](https://flint.deetech.ru/) · [Индекс экосистемы](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6513317624ae7db99691af4f855f2928000846c2/docs/ru/README.md) · [Исходники сайта](https://github.com/DeeTech-Labs/FlinT-Web) · [Обсуждения](https://github.com/DeeTech-Labs/FlinT-OS/discussions)
+[Сайт FlinT](https://flint.deetech.ru/) · [Индекс экосистемы](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/7cc88a47ce30841b2f2a5e4d96cfbf14acd0882e/docs/ru/README.md) · [Исходники сайта](https://github.com/DeeTech-Labs/FlinT-Web) · [Обсуждения](https://github.com/DeeTech-Labs/FlinT-OS/discussions)
 
 ## Лицензия
 

@@ -93,6 +93,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Return Spark to sleep if the screen stays dark after all wake retries. A confirmed shutdown pauses automatic brightness sampling and restores double-tap wake. Visible Recovery screens stay on.
 - Restore the previous screen when saving a new launcher or Settings assignment fails. Avoid redundant display updates while the brightness editor is idle or waiting for a driver retry.
 - Keep an app's temporary brightness level when sound is toggled. Watch faces now show the saved mute setting even if the buzzer driver reports an error. A failed language change leaves the previous selection intact.
 - Close the Spark flashlight on successful display shutdown. A double tap or PWR wakes the clock at the current profile brightness. If restoration fails, delay ordinary frames until Core accepts the brightness and transfer a full frame before lighting the panel.

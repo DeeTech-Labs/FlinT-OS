@@ -489,8 +489,10 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
         displayScene(core, scene);
         idle.presented(now);
         CHECK(!idle.visible() && !s.light && s.pixelWrites == 40);
-        CHECK(idle.nextWake() == (delay ? now + delay : UINT64_MAX));
+        CHECK(idle.nextWake() == now + delay);
         CHECK(!idle.render(true, now + 99, 5, true, false, false));
+        if (!delay)
+            CHECK(idle.nextWake() == UINT64_MAX && idle.touchMode() == TouchMode::wakeOnly);
         now += delay ? delay : 100;
     }
     clearTransfers();
@@ -1000,8 +1002,8 @@ static void ambientLightTests(
     using namespace flint;
     auto &s = fake();
     firmware::DisplayIdle idle([] { return false; });
-    const auto render = [&](bool canWake = true) {
-        return idle.render(core.tick(), now, 5, canWake, false, false, &core);
+    const auto render = [&](bool canWake = true, bool alert = false) {
+        return idle.render(core.tick(), now, 5, canWake, false, alert, &core);
     };
     const auto present = [&] {
         FlintRender::Scene scene;
@@ -1009,6 +1011,14 @@ static void ambientLightTests(
         clearTransfers();
         displayScene(core, scene);
         idle.presented(now);
+    };
+    const auto checkFrame = [&] {
+        FlintRender::Scene current;
+        CHECK(core.scene(current) == Error::ok);
+        std::array<uint16_t, 280 * 240> expected{};
+        FlintRender::Canvas canvas(expected.data(), 280, 240);
+        core.paint(current, canvas);
+        CHECK(s.gram == expected);
     };
     Writer time;
     time.n(1793591990, 8);
@@ -1088,12 +1098,94 @@ static void ambientLightTests(
         }
         present();
         CHECK(idle.visible() && s.pixelWrites == 40 && s.light == 73 && s.gram != previous);
-        FlintRender::Scene current;
-        CHECK(core.scene(current) == Error::ok);
-        std::array<uint16_t, 280 * 240> expected{};
-        FlintRender::Canvas canvas(expected.data(), 280, 240);
-        core.paint(current, canvas);
-        CHECK(s.gram == expected);
+        checkFrame();
+        render();
+    }
+    // Exhaust the real wake sequence. Between attempts only deadlines can
+    // drive the owner, including the final decision when the panel stays dark.
+    enum class Fault { pwm, dispon, offPwm, offSpi, alert, noWake, visibleRecovery };
+    const auto deadline = [&] {
+        return std::min(idle.nextWake(), core.nextWake(idle.schedulingState()));
+    };
+    for (auto fault : {Fault::pwm, Fault::dispon, Fault::offPwm, Fault::offSpi, Fault::alert,
+             Fault::noWake, Fault::visibleRecovery}) {
+        for (unsigned steps = 0; idle.schedulingState() != DisplayState::off; ++steps) {
+            const auto next = deadline();
+            CHECK(steps < 32 && next >= now && next != UINT64_MAX);
+            now = next;
+            if (render()) { // Clock redraws can precede the next timeout.
+                CHECK(idle.visible());
+                present();
+            }
+        }
+        CHECK(light.nextWake() == UINT64_MAX);
+        const bool recovery = fault == Fault::visibleRecovery;
+        const bool guard = fault == Fault::alert || fault == Fault::noWake;
+        const auto attempt = [&] { return render(fault != Fault::noWake, fault == Fault::alert); };
+        idle.doubleTap();
+        CHECK(attempt());
+        for (unsigned delay : {100, 500, 2000, 0}) {
+            s.failTransfer = recovery ? 6 : fault == Fault::dispon ? 46 : 0;
+            s.failBacklight = !s.failTransfer;
+            present();
+            s.failBacklight = false;
+            s.failTransfer = 0;
+            CHECK(!idle.visible() && displayVisible() == recovery);
+            CHECK(light.nextWake() != UINT64_MAX);
+            if (!delay)
+                break;
+            const auto retry = now + delay;
+            CHECK(idle.nextWake() == retry);
+            for (unsigned steps = 0;; ++steps) {
+                const auto next = deadline();
+                CHECK(steps < 16 && next >= now && next <= retry);
+                now = next;
+                if (attempt())
+                    break;
+            }
+            CHECK(now == retry);
+        }
+        clearTransfers();
+        if (recovery) {
+            CHECK(idle.nextWake() == UINT64_MAX && displayInRecovery());
+            CHECK(!render() && displayVisible() && s.light == 73);
+        } else {
+            CHECK(idle.nextWake() == now && deadline() == now);
+            if (guard) {
+                CHECK(!attempt() && idle.nextWake() == UINT64_MAX);
+                CHECK(!hasCommand(0x28) && light.nextWake() != UINT64_MAX);
+            }
+            s.failBacklight = fault == Fault::offPwm;
+            s.failTransfer = fault == Fault::offSpi ? 1 : 0;
+            const auto calls = s.backlightCalls;
+            CHECK(!render() && idle.nextWake() == UINT64_MAX);
+            CHECK(s.backlightCalls == calls + 1 && s.backlightLevels.back() == 0);
+            s.failBacklight = false;
+            s.failTransfer = 0;
+        }
+        if (recovery || fault == Fault::offPwm || fault == Fault::offSpi) {
+            CHECK(idle.touchMode() == TouchMode::blocked);
+            const auto failedAt = now;
+            const auto calls = s.backlightCalls;
+            for (unsigned i = 0; i < 5; ++i) {
+                const auto next = deadline();
+                CHECK(next >= now && next != UINT64_MAX);
+                now = next;
+                CHECK(!render() && idle.nextWake() == UINT64_MAX);
+                CHECK(light.nextWake() != UINT64_MAX && s.backlightCalls == calls);
+            }
+            CHECK(now > failedAt);
+            CHECK(!idle.accepts({InputKind::press, 1}));
+        } else {
+            CHECK(hasCommand(0x28) && idle.touchMode() == TouchMode::wakeOnly);
+            CHECK(light.nextWake() == UINT64_MAX && !s.light);
+            idle.doubleTap();
+        }
+        CHECK(render());
+        present();
+        CHECK(idle.visible() && !displayInRecovery() && s.pixelWrites == 40 && s.light == 73);
+        checkFrame();
+        CHECK(light.nextWake() != UINT64_MAX);
         render();
     }
     // A pending conversion must not extend the wake grace period, even with

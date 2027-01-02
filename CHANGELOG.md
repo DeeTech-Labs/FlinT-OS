@@ -89,7 +89,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
-- Resume Bluetooth advertising on Spark when a quick re-enable cancels shutdown after a disconnect. Switching Bluetooth off after a failed start now clears the stale error.
+- Resume Bluetooth advertising on Spark when a quick re-enable cancels shutdown after a disconnect. Turning Bluetooth off clears a startup error after successful cleanup. If GATT setup and cleanup both fail, the watch keeps the error visible and blocks Bluetooth changes until restart.
 - Use the final CST816 touch position when a release reports one. Lifting outside Unlock after a hold now leaves the Spark touch guard active, and fast swipes keep their endpoint.
 - Keep the Spark backlight off through panel setup until Core supplies the saved brightness and profile limit. Allow the recovery screen to light up if startup fails.
 - Count confirmed USB disconnects even when Spark reconnects before the main task runs. Brief SOF lapses remain a separate diagnostic.

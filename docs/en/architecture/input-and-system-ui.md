@@ -8,7 +8,7 @@ Swipe down from the top of the watchface to adjust brightness and sound. Start i
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c655ebbd7ad8653bfb1fdfa665833011521a523e/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
 In **Settings**, tap **Power →** in the top row. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
 
@@ -41,7 +41,7 @@ which reads coordinates over the shared I2C bus and notifies Core. The Core owne
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
 Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
 the first frame already belong to the newly opened application.
-With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/docs/en/ARCHITECTURE.md).
+With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c655ebbd7ad8653bfb1fdfa665833011521a523e/docs/en/ARCHITECTURE.md).
 
 The first tap on the built-in Apps panel can start while Core launches the menu
 shown in the preview. Before the next `tick`, Core checks the generation and contact

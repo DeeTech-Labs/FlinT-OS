@@ -6,7 +6,7 @@ Thanks for helping improve **FlinT OS** (firmware for **FlinT** devices; base bo
 
 ## Before you start
 
-- [README](../../../README.md), [Architecture](../architecture/overview.md), shared SDK: [`platform/README.md`](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/7cc88a47ce30841b2f2a5e4d96cfbf14acd0882e/README.md)
+- [README](../../../README.md), [Architecture](../architecture/overview.md), shared SDK: [`platform/README.md`](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/README.md)
 - Release notes: [`CHANGELOG.md`](../../../CHANGELOG.md)
 - Questions → [Discussions](https://github.com/DeeTech-Labs/FlinT-OS/discussions); bugs/features → [Issues](https://github.com/DeeTech-Labs/FlinT-OS/issues)
 - Support routing → [SUPPORT.md](../project/support.md)

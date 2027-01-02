@@ -20,4 +20,4 @@ Flare uses resumable binary blocks, a complete-file digest, staging validation a
 
 ## Runtime and limits
 
-Declarative screens support shared fonts, package glyph atlases, images, localized text and permitted data bindings. Lua is the application language. The bounded Runtime and isolated services run in SDK/simulator/firmware. Current sensor/service integration has host/build validation; physical acceptance is separate. The complete [platform contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c005e13b287bc0a539f880afcea02b071b5ac2ae/README.md) defines binary layouts, security and resource limits.
+Declarative screens support shared fonts, package glyph atlases, images, localized text and permitted data bindings. Lua is the application language. The bounded Runtime and isolated services run in SDK/simulator/firmware. Current sensor/service integration has host/build validation; physical acceptance is separate. The complete [platform contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/README.md) defines binary layouts, security and resource limits.

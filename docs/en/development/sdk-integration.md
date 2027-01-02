@@ -8,7 +8,7 @@ The OS uses the SDK pinned in `platform/` with `ContractRevision=0x20261115` and
 idf.py -B build/sdk-integration -DSDKCONFIG=build/sdk-integration/sdkconfig -DIDF_TARGET=esp32s3 build
 ```
 
-SDK owns generation: `cmake/FlintGenerate.cmake` creates registries and packages under `<build>/generated/sdk/`. OS searches generated headers before source headers and builds `factory.bin` from the same SDK's system packages. Firmware skips examples and does not rewrite SDK sources. See the [SDK guide](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/c005e13b287bc0a539f880afcea02b071b5ac2ae/docs/en/SDK.md#generation-without-source-tree-writes).
+SDK owns generation: `cmake/FlintGenerate.cmake` creates registries and packages under `<build>/generated/sdk/`. OS searches generated headers before source headers and builds `factory.bin` from the same SDK's system packages. Firmware skips examples and does not rewrite SDK sources. See the [SDK guide](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/SDK.md#generation-without-source-tree-writes).
 
 When updating the SDK, stage the revision with `git add platform`. Run `python3 tools/check_docs.py --sync-sdk-links`, review the changes to the README and guides, and stage the updated documents in the same commit. Without this flag the checker only reads files.
 

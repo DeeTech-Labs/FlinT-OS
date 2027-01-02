@@ -20,6 +20,7 @@
 namespace flint::modules {
 struct TouchSample {
     bool down{};
+    bool releasePoint{}; // A reported point with an explicit UP event.
     uint16_t x{}, y{};
 };
 

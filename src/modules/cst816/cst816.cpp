@@ -182,6 +182,7 @@ esp_err_t Cst816::read(TouchSample &sample) {
     if (data[0] > 1 || (data[0] == 1 && event == 3))
         return ESP_ERR_INVALID_RESPONSE;
     sample.down = data[0] == 1 && event != 1;
+    sample.releasePoint = data[0] == 1 && event == 1;
     sample.x = uint16_t((data[1] & 0x0f) << 8) | data[2];
     sample.y = uint16_t((data[3] & 0x0f) << 8) | data[4];
     return ESP_OK;

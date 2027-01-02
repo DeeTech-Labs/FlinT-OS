@@ -1,5 +1,6 @@
 #pragma once
 #include "display.h"
+#include "input/touch.h"
 #include <algorithm>
 #include <iterator>
 
@@ -18,6 +19,15 @@ public:
     // Keep normal scheduling during a fade, a failed shutdown and a full-frame retry.
     DisplayState schedulingState() const {
         return off_ ? DisplayState::off : DisplayState::active;
+    }
+    TouchMode touchMode() const {
+        if (off_)
+            return TouchMode::wakeOnly;
+        return refresh_ ? TouchMode::blocked : TouchMode::active;
+    }
+    void doubleTap() {
+        if (off_)
+            wake_ = true;
     }
     uint64_t nextWake() const {
         return std::min(deadline_, faultOffAt_);

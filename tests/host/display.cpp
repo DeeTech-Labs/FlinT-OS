@@ -435,13 +435,25 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
     sample(false, 63180);
     CHECK(buttons.events == (std::vector{InputKind::press, InputKind::hold, InputKind::release}));
 
-    // Pairing wakes a clean scene and inhibits idle, even if the prompt lasts longer than T.
+    // A double tap wakes a static scene. A stale signal during repaint must not restart idle.
     CHECK(!idle.render(false, 63200, 5, true, false, false));
     CHECK(!idle.render(false, 68200, 5, true, false, false));
     clearTransfers();
-    CHECK(idle.render(false, 68201, 5, true, false, true));
+    idle.doubleTap();
+    CHECK(idle.render(false, 68201, 5, true, false, false));
+    idle.doubleTap();
     displayScene(core, scene);
     idle.presented(68250);
+    CHECK(s.pixelBytes == 280 * 240 * 2 && s.light == 73 && idle.visible());
+    CHECK(!idle.render(false, 68300, 5, true, false, false));
+    CHECK(idle.nextWake() == 71250);
+
+    // Pairing wakes a clean scene and inhibits idle, even if the prompt lasts longer than T.
+    CHECK(!idle.render(false, 73250, 5, true, false, false));
+    clearTransfers();
+    CHECK(idle.render(false, 73251, 5, true, false, true));
+    displayScene(core, scene);
+    idle.presented(73300);
     CHECK(s.pixelWrites == 40 && s.light == 73 && idle.visible());
     CHECK(!idle.render(false, 78250, 5, true, false, true));
     CHECK(idle.nextWake() == UINT64_MAX && s.light == 73);

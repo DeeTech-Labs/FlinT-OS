@@ -30,7 +30,11 @@ The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, 
 
 If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
 
-While blanked, CST816 interrupts do not start sampling. The adapter clears queued touches and discards reads started before blanking. After a full frame the hardware worker probes for contact even without an interrupt. Input resumes after a valid no-contact report.
+After successful panel shutdown the hardware worker checks once for a held finger. It waits for a CST816 interrupt while idle and samples a short contact at intervals of at least 16 ms. After rejecting movement or a long hold it waits for a release interrupt. The gap between taps requires no timer.
+
+Wake requires two contacts lasting 32–192 ms each with a 48–320 ms gap from the first release to the second press. The sum of absolute X and Y displacements may reach 8 pixels from each starting point and 24 pixels between starting points. A sampling gap over 48 ms during a contact or a read error cancels the pair. These software thresholds apply to observed reports. Very brief movement between reads may go undetected.
+
+The worker signals Core once after the second release. Changing input mode clears recognition state, queued touches and stale I²C results. Recognition is disabled during frame recovery. After a full frame the worker probes for contact even without an interrupt. Input resumes after a valid no-contact report.
 
 Diagnostics report successful Core startup and button interrupt registration in `display_idle_ready`. The `display_state` field reflects command results (`on`, `dim`, `off`, `unlit`, `recovery`, `unavailable`). Actual light output and panel signals require device checks.
 

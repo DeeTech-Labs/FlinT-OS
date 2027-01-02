@@ -33,7 +33,7 @@ python -m pip install Pillow
 python tools/select_device.py --device flint_spark --build-dir build/spark --sdkconfig build/spark/sdkconfig --build
 ```
 
-This only builds: no board is required. It produces `flint_os.bin` and `factory.bin`, using the pinned [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/README.md) in `platform/`. See the [build guide](getting-started/building.md) for ESP-IDF setup, isolated builds and direct `idf.py` commands.
+This only builds: no board is required. It produces `flint_os.bin` and `factory.bin`, using the pinned [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/README.md) in `platform/`. See the [build guide](getting-started/building.md) for ESP-IDF setup, isolated builds and direct `idf.py` commands.
 
 ## Flashing
 
@@ -59,7 +59,7 @@ The `flint_spark` profile targets the **ESP32-S3** with a 240×280 ST7789V2 disp
 - **Development:** [architecture](architecture/overview.md), [Companion USB/BLE](architecture/companion-protocol.md), [add a module](development/extending.md), [tools](development/tools.md).
 - **Project:** [roadmap](project/roadmap.md) and [changelog](../../CHANGELOG.md).
 
-[FlinT website](https://flint.deetech.ru/) · [Ecosystem documentation](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/en/README.md) · [Website source](https://github.com/DeeTech-Labs/FlinT-Web)
+[FlinT website](https://flint.deetech.ru/) · [Ecosystem documentation](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/09d5327150da04918b3d90187add7aa5688e6a7b/docs/en/README.md) · [Website source](https://github.com/DeeTech-Labs/FlinT-Web)
 
 ## Contributing
 

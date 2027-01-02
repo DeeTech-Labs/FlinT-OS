@@ -10,7 +10,7 @@
 - [Companion](companion-protocol.md).
 - [Структура репозитория](../development/repository-layout.md).
 - [Диагностика](../development/testing.md).
-- [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/206e742e2367f9746581537966f7d68502f8fade/docs/ru/ARCHITECTURE.md).
+- [IgniteSDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f3cbc496882cab792ee94e12a810ca4566603b68/docs/ru/ARCHITECTURE.md).
 
 Настройки находятся в `config/`, реализации аппаратных модулей — в `src/modules/`. Выбранные заголовки, версия и заводские пакеты создаются в каталоге сборки: `generated/` и `factory/`. Генерация OS не записывает эти артефакты в исходники.
 

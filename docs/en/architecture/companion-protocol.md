@@ -1,10 +1,10 @@
-[Canonical SDK wire/formats](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/docs/en/ARCHITECTURE.md) · [Generated Method/permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/docs/en/REGISTRY.md).
+[Canonical SDK wire/formats](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/770e311f7f509b96b32351d6db01a7703cf8bcf2/docs/en/ARCHITECTURE.md) · [Generated Method/permission registry](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/770e311f7f509b96b32351d6db01a7703cf8bcf2/docs/en/REGISTRY.md).
 
 [Русский оригинал](../../ru/architecture/companion-protocol.md)
 
 # Companion protocol v1
 
-The shared [platform specification](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/README.md) defines binary framing and typed service methods. Definitions live under `platform/spec/`; Core, Flare and the simulator use identical codecs.
+The shared [platform specification](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/770e311f7f509b96b32351d6db01a7703cf8bcf2/README.md) defines binary framing and typed service methods. Definitions live under `platform/spec/`; Core, Flare and the simulator use identical codecs.
 
 Compatibility checks include the development contract revision, build ID and required capabilities. USB and BLE have no textual application-command fallback. BLE requires encrypted authenticated bonding, with pairing approvals restricted to a retained local USB channel.
 

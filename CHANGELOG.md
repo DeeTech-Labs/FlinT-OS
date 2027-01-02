@@ -94,7 +94,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ### Fixed
 - Close the Spark flashlight on successful display shutdown. A double tap or PWR wakes the clock at the current profile brightness. If restoration fails, delay ordinary frames until Core accepts the brightness and transfer a full frame before lighting the panel.
 - Resume Bluetooth advertising on Spark when a quick re-enable cancels shutdown after a disconnect. Turning Bluetooth off clears a startup error after successful cleanup. If GATT setup and cleanup both fail, the watch keeps the error visible and blocks Bluetooth changes until restart.
-- Report support for grouped touch samples so Ignite Hub can check World Clock v2 before transfer. Update Spark firmware before installing packages that require `CapTouchBounds`.
+- Report support for grouped touch samples so Ignite Hub can check World Clock v3 before transfer. Update Spark firmware before installing packages that require `CapTouchBounds`.
 - Use the final CST816 touch position when a release reports one. Lifting outside Unlock after a hold now leaves the Spark touch guard active, and fast swipes keep their endpoint.
 - Keep the Spark backlight off through panel setup until Core supplies the saved brightness and profile limit. Allow the recovery screen to light up if startup fails.
 - Count confirmed USB disconnects even when Spark reconnects before the main task runs. Brief SOF lapses remain a separate diagnostic.

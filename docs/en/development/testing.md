@@ -64,6 +64,42 @@ or rising error count stops the run. The `requests` count must advance by at
 least four between samples. A reset followed by counter recovery between
 samples can go undetected.
 
+## Observing Spark for 72 hours
+
+Connect Spark over USB, close Flare and serial monitors, and keep the host
+awake. Use pySerial and the pinned SDK in `platform/`. Specify the port and
+a new output path for each run. Check connectivity for one minute before
+starting the full observation.
+
+```sh
+python3 tools/check_spark_endurance.py --port /dev/ttyACM0 --quick --output temp/spark-quick.jsonl
+python3 tools/check_spark_endurance.py --port /dev/ttyACM0 --output temp/spark-72h.jsonl
+```
+
+Each sample opens a new session, checks `hello`, `info` and `diagnostics`,
+verifies the `session_close` reply and closes the port before waiting.
+The tool checks profile, build, contract and capabilities. A falling counter,
+rising error count or insufficient growth in `requests` stops the run.
+A reset between samples can escape detection if counters recover. Diagnostics
+provide no dedicated restart counter.
+
+The monotonic clock starts after the first successful session. The full run
+collects 865 samples at 300-second intervals. Quick mode collects 7 at
+10-second intervals. A delay or interval overrun greater than 10% stops the
+run without a catch-up sample. Exit code 0 means the selected mode completed.
+Only a complete 72-hour run gives `observed_72h=true`.
+
+The tool writes each sample immediately as JSON Lines. The final `summary`
+includes acknowledgments, gaps, duration and memory changes. Internal heap
+and PSRAM fields cover free bytes, the largest free block and the minimum
+since startup. Each field includes the sample count, first, last, minimum,
+maximum and change from first to last. A change alone cannot establish a leak.
+
+Truncated diagnostics omit missing fields. Continuing requires
+`internal_free_bytes` and at least one of `requests` and `loop_count`.
+`missing_errors` counts missing error readings. Incomplete coverage sets
+`error_coverage_complete=false`. A run without a summary is incomplete.
+
 ## Installation and rollback over USB
 
 Close Flare and serial monitors. Start from a working watch face, with no other pending transfer.

@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Observe Spark over USB for 72 hours with a timestamped memory report, session checks and gap detection. A separate one-minute mode checks the setup. See [endurance testing](docs/en/development/testing.md).
 - Check both OTA slots against the built firmware in CI. Report remaining bytes and percentages, warn at 10% headroom and reject oversized images. Report fully erased blocks in the LittleFS factory image separately.
 - Check 100 Spark USB Companion sessions with explicit close acknowledgments, firmware identity checks and a JSON report of timings and available counters. See [USB session testing](docs/en/development/testing.md).
 - Open Events on Spark to save up to 16 local entries, with up to three per date. Entries survive a restart and have no alerts or external synchronization.

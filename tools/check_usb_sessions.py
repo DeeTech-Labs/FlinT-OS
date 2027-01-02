@@ -55,7 +55,7 @@ def check_counters(values, previous, sample):
         previous[key] = value
 
 
-def session(port, companion, report, sample, previous):
+def session(port, companion, report, sample, previous, *, observe=None):
     stage = "open"
     client = None
     try:
@@ -68,7 +68,10 @@ def session(port, companion, report, sample, previous):
         stage = "info"
         check_identity(hello, client.info(), report)
         stage = "diagnostics"
-        check_counters(client.diagnostics(), previous, sample)
+        values = client.diagnostics()
+        check_counters(values, previous, sample)
+        if observe is not None:
+            observe(values, sample)
     except Exception as error:
         record_failure(sample, stage, error)
     finally:

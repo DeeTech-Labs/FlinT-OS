@@ -1,0 +1,125 @@
+"""Observe Spark over USB for 72 hours or run a one-minute transport check."""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from check_usb_sessions import CheckError, session
+
+HOURS_72 = 72 * 3600
+MEMORY = tuple(f"{pool}_{metric}_bytes" for pool in ("internal", "psram")
+               for metric in ("free", "largest", "minimum"))
+ERRORS = ("request_errors", "usb_tx_errors")
+
+
+def observe(values, sample):
+    memory = sample["memory"] = {}
+    for key in MEMORY:
+        if key not in values:
+            if not sample["diagnostics_truncated"]:
+                raise CheckError(f"missing {key}")
+            continue
+        value = values[key]
+        if type(value) is not int or not 0 <= value < 2**64:
+            raise CheckError(f"invalid {key}")
+        memory[key] = value
+    if "internal_free_bytes" not in memory:
+        raise CheckError("inconclusive: missing internal heap sample")
+
+
+def update_trends(trends, memory):
+    for key, value in memory.items():
+        stats = trends.setdefault(key, {"samples": 0, "first": value, "min": value, "max": value})
+        stats["samples"] += 1
+        stats["min"] = min(stats["min"], value)
+        stats["max"] = max(stats["max"], value)
+        stats["last"] = value
+        stats["change"] = value - stats["first"]
+
+
+def run(port, companion, output, *, quick=False, clock=time.monotonic, sleep=time.sleep):
+    duration, interval = (60, 10) if quick else (HOURS_72, 300)
+    tolerance = interval / 10
+    target = duration // interval + 1
+    report = {"opened": 0, "acknowledged": 0, "completed": 0, "memory": {},
+              "missing_errors": dict.fromkeys(ERRORS, 0), "missed": 0}
+    previous = {}
+
+    def write(record):
+        output.write(json.dumps(record, allow_nan=False) + "\n")
+        output.flush()
+
+    write({"type": "start", "mode": "quick" if quick else "72h", "duration_seconds": duration,
+           "interval_seconds": interval, "tolerance_seconds": tolerance, "target": target})
+    start = clock()
+    anchor = start
+    last = 0
+    try:
+        for index in range(target):
+            due = index * interval
+            now = clock()
+            while now < anchor + due:
+                sleep(anchor + due - now)
+                now = clock()
+            elapsed = now - anchor
+            if elapsed > due + tolerance or elapsed - last > interval + tolerance:
+                report["missed"] = 1 + int(max(0, elapsed - due - tolerance) // interval)
+                report["failure"] = "sampling gap"
+                break
+            sample = {"type": "sample", "index": index, "elapsed_seconds": now - start}
+            session(port, companion, report, sample, previous, observe=observe)
+            finished = clock()
+            sample["seconds"] = finished - now
+            # The final probe must start at least one full duration after the
+            # first probe completed, even if opening the port was slow.
+            if index == 0:
+                anchor = finished
+                elapsed = 0
+            if sample["seconds"] > interval + tolerance:
+                sample.setdefault("failures", []).append({"stage": "sampling", "reason": "slow probe"})
+            if "failures" in sample:
+                report["failure"] = "probe failed"
+                write(sample)
+                break
+            last = elapsed
+            update_trends(report["memory"], sample["memory"])
+            for key in ERRORS:
+                if key not in sample["counters"]:
+                    report["missing_errors"][key] += 1
+            report["completed"] += 1
+            write(sample)
+    except KeyboardInterrupt:
+        report["failure"] = "interrupted"
+    report["seconds"] = clock() - start
+    report["span_seconds"] = last
+    report["complete"] = (report["completed"] == report["acknowledged"] == target
+                          and last >= duration and "failure" not in report)
+    report["observed_72h"] = report["complete"] and not quick
+    report["error_coverage_complete"] = (report["complete"]
+                                         and not any(report["missing_errors"].values()))
+    write({"type": "summary", **report})
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", required=True, help="explicit Spark USB serial port")
+    parser.add_argument("--output", required=True, type=Path, help="new JSON Lines report path")
+    parser.add_argument("--quick", action="store_true", help="60 seconds, no 72-hour result")
+    args = parser.parse_args()
+    if not args.port.strip():
+        parser.error("empty port")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "platform" / "tools"))
+    from companion import Companion
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("x", encoding="utf-8") as output:
+        report = run(args.port, Companion, output, quick=args.quick)
+    print(f"{report['completed']} samples, {report['seconds']:.1f} seconds, "
+          f"72h observed: {report['observed_72h']}")
+    return 0 if report["complete"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

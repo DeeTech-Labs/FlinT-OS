@@ -1382,6 +1382,37 @@ void removalTests(const std::filesystem::path &root, const char *factory, bool p
     displayScene(core, scene);
     CHECK(displayVisible() && fs::exists(ref));
 
+    // The owner processes the setting and touch release before Core::tick.
+    // A failed PWM write in that tick must cancel removal before idle.render().
+    confirmation();
+    displayScene(core, scene);
+    CHECK(displayVisible() && !core.frameAcknowledgementPending());
+    touch(InputKind::touch_down, 150);
+    read();
+    displayScene(core, scene);
+    Session session{true, true, 1};
+    Writer level;
+    level.text("brightness_manual");
+    level.text("63");
+    const auto reply = core.handle({Method::settings_set, 1, false, level.data}, session);
+    CHECK(Reader{reply.payload}.n(2) == 0);
+    const auto calls = s.backlightCalls;
+    s.failBacklight = true;
+    touch(InputKind::touch_up, 150);
+    s.failBacklight = false;
+    CHECK(s.backlightCalls == calls + 1 && s.backlightLevels.back() == 63 && !displayVisible());
+    CHECK(fs::exists(ref));
+    CHECK(
+        !core.frameAcknowledgementPending() && read().find("Remove package?") == std::string::npos);
+    firmware::DisplayIdle restore([] { return true; });
+    CHECK(restore.render(true, platform.monotonic(), 5, true, false, false, &core));
+    displayScene(core, scene);
+    restore.presented(platform.monotonic());
+    CHECK(restore.visible() && displayVisible());
+    now += 1000;
+    core.tick();
+    CHECK(s.light == 63 && fs::exists(ref));
+
     confirmation();
     displayScene(core, scene);
     touch(InputKind::touch_down, 150);

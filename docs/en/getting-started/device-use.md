@@ -21,15 +21,15 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
 
 To compare times in different cities, install the separate
-[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/docs/en/WORLD-CLOCK.md) package with Flare.
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/docs/en/WORLD-CLOCK.md) package with Flare.
 Version 2 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
 Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
 **Save**. Store up to three offsets. Adjust them manually for daylight saving time.
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/1758b01b8d326703092b95f7d2377d81a9c899ec/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/639776102870fa34c421025bbc208b148a2833df/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component

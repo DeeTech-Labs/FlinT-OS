@@ -13,6 +13,7 @@
 #include <climits>
 #include <cstdlib>
 #include <filesystem>
+#include <flint/sensor_simulation.h>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -488,8 +489,10 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
         displayScene(core, scene);
         idle.presented(now);
         CHECK(!idle.visible() && !s.light && s.pixelWrites == 40);
-        CHECK(idle.nextWake() == (delay ? now + delay : UINT64_MAX));
+        CHECK(idle.nextWake() == now + delay);
         CHECK(!idle.render(true, now + 99, 5, true, false, false));
+        if (!delay)
+            CHECK(idle.nextWake() == UINT64_MAX && idle.touchMode() == TouchMode::wakeOnly);
         now += delay ? delay : 100;
     }
     clearTransfers();
@@ -994,6 +997,253 @@ void guardTests(flint::Core &core, flint::firmware::DisplayIdle &idle, uint64_t 
     CHECK(!idle.render(false, now, 5, true, false, false));
 }
 
+static void ambientLightTests(
+    flint::Core &core, flint::sensors::Simulation &light, uint64_t &now, flint::Session &owner) {
+    using namespace flint;
+    auto &s = fake();
+    firmware::DisplayIdle idle([] { return false; });
+    const auto render = [&](bool canWake = true, bool alert = false) {
+        return idle.render(core.tick(), now, 5, canWake, false, alert, &core);
+    };
+    const auto present = [&] {
+        FlintRender::Scene scene;
+        CHECK(core.scene(scene) == Error::ok && !idle.waitForBrightness(core, now));
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+    };
+    const auto checkFrame = [&] {
+        FlintRender::Scene current;
+        CHECK(core.scene(current) == Error::ok);
+        std::array<uint16_t, 280 * 240> expected{};
+        FlintRender::Canvas canvas(expected.data(), 280, 240);
+        core.paint(current, canvas);
+        CHECK(s.gram == expected);
+    };
+    Writer time;
+    time.n(1793591990, 8);
+    const auto reply = core.handle({Method::time_set, 2, false, time.data}, owner);
+    CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+    render();
+    present();
+    CHECK(light.nextWake() != UINT64_MAX);
+    // Failed panel shutdown must leave the brightness consumer attached.
+    for (bool pwm : {true, false}) {
+        now += 5000;
+        clearTransfers();
+        s.failBacklight = pwm;
+        s.failTransfer = pwm ? 0 : 1;
+        const auto dirty = core.tick();
+        const auto demands = light.demandCount();
+        CHECK(idle.render(dirty, now, 5, true, false, false, &core));
+        CHECK(idle.schedulingState() == DisplayState::active);
+        s.failBacklight = false;
+        s.failTransfer = 0;
+        present();
+        CHECK(idle.visible() && light.nextWake() != UINT64_MAX && light.demandCount() == demands);
+        render();
+    }
+    enum class Wake { power, doubleTap, forced };
+    for (auto wake : {Wake::power, Wake::doubleTap, Wake::forced}) {
+        now += 5000;
+        if (wake == Wake::forced) {
+            // A slower independent diagnostic lease shares the same ALS.
+            Writer request;
+            request.n(1, 1);
+            request.n(1, 2);
+            request.n(sensors::bit(sensors::Channel::ambient_light), 1);
+            request.n(2000);
+            request.n(4000);
+            const auto reply =
+                core.handle({Method::sensor_diagnostic, 1, false, request.data}, owner);
+            CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
+        }
+        CHECK(!render() && idle.schedulingState() == DisplayState::off && !s.light);
+        if (wake == Wake::forced) {
+            const auto samples = light.sampleCount();
+            now += 2000;
+            CHECK(
+                !render() && light.sampleCount() == samples + 1 && light.nextWake() == now + 2000);
+            now += 2000;
+            CHECK(!render());
+        }
+        CHECK(light.nextWake() == UINT64_MAX);
+        const auto samples = light.sampleCount();
+        const auto previous = s.gram;
+        // This host platform has no RTC. Only its minute checkpoint remains due.
+        const auto end = now + 60000;
+        const auto checkpoint = core.nextWake(idle.schedulingState());
+        CHECK(checkpoint > now && checkpoint <= end);
+        now = checkpoint;
+        CHECK(!render() && core.nextWake(idle.schedulingState()) > end);
+        now = end;
+        CHECK(!render() && light.sampleCount() == samples);
+        if (wake == Wake::power)
+            CHECK(idle.postInput(core, {InputKind::press, 1, core.runtime().generation()}) ==
+                Error::cancelled);
+        if (wake == Wake::doubleTap)
+            idle.doubleTap();
+        CHECK(render(wake != Wake::forced));
+        CHECK(light.nextWake() != UINT64_MAX && !s.light);
+        if (wake == Wake::power) {
+            s.failTransfer = 6;
+            present();
+            s.failTransfer = 0;
+            CHECK(!idle.visible() && displayInRecovery());
+            now += 100;
+            const auto dirty = core.tick();
+            const auto demands = light.demandCount();
+            CHECK(idle.render(dirty, now, 5, true, false, false, &core));
+            CHECK(light.demandCount() == demands);
+        }
+        present();
+        CHECK(idle.visible() && s.pixelWrites == 40 && s.light == 73 && s.gram != previous);
+        checkFrame();
+        render();
+    }
+    // Exhaust the real wake sequence. Between attempts only deadlines can
+    // drive the owner, including the final decision when the panel stays dark.
+    enum class Fault { pwm, dispon, offPwm, offSpi, alert, noWake, visibleRecovery };
+    const auto deadline = [&] {
+        return std::min(idle.nextWake(), core.nextWake(idle.schedulingState()));
+    };
+    for (auto fault : {Fault::pwm, Fault::dispon, Fault::offPwm, Fault::offSpi, Fault::alert,
+             Fault::noWake, Fault::visibleRecovery}) {
+        for (unsigned steps = 0; idle.schedulingState() != DisplayState::off; ++steps) {
+            const auto next = deadline();
+            CHECK(steps < 32 && next >= now && next != UINT64_MAX);
+            now = next;
+            if (render()) { // Clock redraws can precede the next timeout.
+                CHECK(idle.visible());
+                present();
+            }
+        }
+        CHECK(light.nextWake() == UINT64_MAX);
+        const bool recovery = fault == Fault::visibleRecovery;
+        const bool guard = fault == Fault::alert || fault == Fault::noWake;
+        const auto attempt = [&] { return render(fault != Fault::noWake, fault == Fault::alert); };
+        idle.doubleTap();
+        CHECK(attempt());
+        for (unsigned delay : {100, 500, 2000, 0}) {
+            s.failTransfer = recovery ? 6 : fault == Fault::dispon ? 46 : 0;
+            s.failBacklight = !s.failTransfer;
+            present();
+            s.failBacklight = false;
+            s.failTransfer = 0;
+            CHECK(!idle.visible() && displayVisible() == recovery);
+            CHECK(light.nextWake() != UINT64_MAX);
+            if (!delay)
+                break;
+            const auto retry = now + delay;
+            CHECK(idle.nextWake() == retry);
+            for (unsigned steps = 0;; ++steps) {
+                const auto next = deadline();
+                CHECK(steps < 16 && next >= now && next <= retry);
+                now = next;
+                if (attempt())
+                    break;
+            }
+            CHECK(now == retry);
+        }
+        clearTransfers();
+        if (recovery) {
+            CHECK(idle.nextWake() == UINT64_MAX && displayInRecovery());
+            CHECK(!render() && displayVisible() && s.light == 73);
+        } else {
+            CHECK(idle.nextWake() == now && deadline() == now);
+            if (guard) {
+                CHECK(!attempt() && idle.nextWake() == UINT64_MAX);
+                CHECK(!hasCommand(0x28) && light.nextWake() != UINT64_MAX);
+            }
+            s.failBacklight = fault == Fault::offPwm;
+            s.failTransfer = fault == Fault::offSpi ? 1 : 0;
+            const auto calls = s.backlightCalls;
+            CHECK(!render() && idle.nextWake() == UINT64_MAX);
+            CHECK(s.backlightCalls == calls + 1 && s.backlightLevels.back() == 0);
+            s.failBacklight = false;
+            s.failTransfer = 0;
+        }
+        if (recovery || fault == Fault::offPwm || fault == Fault::offSpi) {
+            CHECK(idle.touchMode() == TouchMode::blocked);
+            const auto failedAt = now;
+            const auto calls = s.backlightCalls;
+            for (unsigned i = 0; i < 5; ++i) {
+                const auto next = deadline();
+                CHECK(next >= now && next != UINT64_MAX);
+                now = next;
+                CHECK(!render() && idle.nextWake() == UINT64_MAX);
+                CHECK(light.nextWake() != UINT64_MAX && s.backlightCalls == calls);
+            }
+            CHECK(now > failedAt);
+            CHECK(!idle.accepts({InputKind::press, 1}));
+        } else {
+            CHECK(hasCommand(0x28) && idle.touchMode() == TouchMode::wakeOnly);
+            CHECK(light.nextWake() == UINT64_MAX && !s.light);
+            idle.doubleTap();
+        }
+        CHECK(render());
+        present();
+        CHECK(idle.visible() && !displayInRecovery() && s.pixelWrites == 40 && s.light == 73);
+        checkFrame();
+        CHECK(light.nextWake() != UINT64_MAX);
+        render();
+    }
+    // A pending conversion must not extend the wake grace period, even with
+    // a finger on the display. Check the driver's actual PWM requests.
+    now += 5000;
+    CHECK(!render() && !s.light);
+    Writer fallback;
+    fallback.text("brightness_fallback");
+    fallback.text("63");
+    const auto updated = core.handle({Method::settings_set, 1, false, fallback.data}, owner);
+    CHECK(Reader{updated.payload}.n(2) == unsigned(Error::ok));
+    CHECK(light.status(1, sensors::Status::pending, Error::source_unavailable) == Error::ok);
+    idle.doubleTap();
+    CHECK(render());
+    s.backlightLevels.clear();
+    present();
+    const auto touch = [&](InputKind kind) {
+        CHECK(idle.postInput(core, {kind, 0, core.runtime().generation(), 140, 120, 0, now}) ==
+            Error::ok);
+        render();
+    };
+    now += 500;
+    touch(InputKind::touch_down);
+    now += 499;
+    render();
+    CHECK(s.backlightLevels == std::vector<unsigned>{73});
+    ++now;
+    render();
+    CHECK(s.light == 68 && idle.visible());
+    now += 1000;
+    touch(InputKind::touch_up);
+    CHECK(s.backlightLevels == (std::vector<unsigned>{73, 68, 63}));
+    light.available(1, true);
+    // Core applies brightness before polling the backend in the same tick.
+    const auto before = light.sampleCount();
+    now += 1000;
+    render();
+    CHECK(s.light == 63 && light.sampleCount() == before + 1);
+    render();
+    CHECK(s.light == 68);
+    now += 1000;
+    render();
+    CHECK(s.light == 73);
+    now += 5000;
+    CHECK(!render() && !s.light);
+    CHECK(light.setValue(1, sensors::Channel::ambient_light, {}) == Error::ok);
+    idle.doubleTap();
+    CHECK(render());
+    present();
+    render();
+    // Keep 73% through the first frame, then follow the fresh dark-room sample.
+    now += 1000;
+    render();
+    CHECK(s.light < 73 && s.light >= 10);
+    CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
+    now += 1000;
+}
+
 void settingsTests(const char *temp, const char *factory) {
     using namespace flint;
     namespace fs = std::filesystem;
@@ -1002,7 +1252,14 @@ void settingsTests(const char *temp, const char *factory) {
     CHECK(fs::create_directories(path));
     {
         uint64_t now = 0;
+        sensors::Simulation light;
+        sensors::Source source;
+        source.id = 1;
+        source.channels = sensors::bit(sensors::Channel::ambient_light);
+        CHECK(light.add(source) == Error::ok);
+        CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
         Platform platform;
+        platform.sensors = &light;
         platform.monotonic = [&] { return now; };
         bool rejectBrightness = false;
         platform.brightness_apply = [&](unsigned value) {
@@ -1065,6 +1322,7 @@ void settingsTests(const char *temp, const char *factory) {
 #ifdef FLINT_ENABLE_LUA
         guardTests(core, idle, now);
         // Drive the real editor, scheduler and display with a muted one-shot alarm.
+        set("brightness_mode", "automatic");
         set("audio_muted", "1");
         set("show_seconds", "1");
         set("utc_offset", "180");
@@ -1088,23 +1346,26 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         const auto generation = core.runtime().generation();
         CHECK(!core.alarmRinging());
-        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.render(false, now, 5, true, false, false, &core));
         now += 5000;
         core.tick();
-        CHECK(!idle.render(false, now, 5, true, false, false));
+        CHECK(!idle.render(false, now, 5, true, false, false, &core));
         CHECK(!idle.visible() && !s.light && idle.schedulingState() == DisplayState::off);
+        CHECK(light.nextWake() == UINT64_MAX);
         CHECK(core.nextWake() == now + 1000);
         CHECK(core.nextWake(idle.schedulingState()) == now + 5000);
         now += 5000;
         const bool dirty = core.tick();
         CHECK(core.alarmRinging());
-        CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging(), &core));
+        CHECK(light.nextWake() != UINT64_MAX);
         CHECK(!idle.visible() && idle.schedulingState() == DisplayState::active);
         CHECK(core.scene(scene) == Error::ok);
         clearTransfers();
         displayScene(core, scene);
         idle.presented(now);
         CHECK(idle.visible() && s.light == 73 && s.pixelWrites == 40);
+        set("brightness_mode", "manual");
         now += 6000;
         core.tick();
         CHECK(core.alarmRinging());
@@ -1135,7 +1396,7 @@ void settingsTests(const char *temp, const char *factory) {
         now = deadline;
         const bool countdownDirty = core.tick();
         CHECK(core.alarmRinging());
-        CHECK(idle.render(countdownDirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(idle.render(countdownDirty, now, 5, true, false, core.alarmRinging(), &core));
         CHECK(core.scene(scene) == Error::ok);
         clearTransfers();
         displayScene(core, scene);
@@ -1252,7 +1513,7 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(core.nextWake(idle.schedulingState()) > now + 7000);
         now += 7000;
         CHECK(!idle.accepts({InputKind::press, 1}));
-        CHECK(idle.render(core.tick(), now, 5, true, false, false));
+        CHECK(idle.render(core.tick(), now, 5, true, false, false, &core));
         CHECK(core.scene(scene) == Error::ok &&
             clockText().find("09:00:07") != std::string_view::npos);
         clearTransfers();
@@ -1262,6 +1523,44 @@ void settingsTests(const char *temp, const char *factory) {
 #endif
         set("power_profile", "night");
         set("brightness_manual", "10");
+    }
+
+    {
+        uint64_t now = 0;
+        sensors::Simulation light;
+        sensors::Source source;
+        source.id = 1;
+        source.channels = sensors::bit(sensors::Channel::ambient_light);
+        CHECK(light.add(source) == Error::ok);
+        CHECK(light.setValue(1, sensors::Channel::ambient_light, {630, 0, 0}) == Error::ok);
+        Platform platform;
+        platform.sensors = &light;
+        platform.monotonic = [&] { return now; };
+        platform.brightness_apply = displayBrightness;
+        platform.system_ui = true;
+        platform.read_only_factory = true;
+        displayBegin();
+        Core core((path / "ambient").string(), factory, platform);
+        CHECK(core.begin() == Error::ok);
+        Session owner{true, true, 1};
+        for (auto [key, value] : {std::pair{"brightness_manual", "73"},
+                 std::pair{"brightness_fallback", "73"}, std::pair{"brightness_mode", "automatic"}}) {
+            Writer payload;
+            payload.text(key);
+            payload.text(value);
+            const auto result = core.handle({Method::settings_set, 1, false, payload.data}, owner);
+            CHECK(Reader{result.payload}.n(2) == unsigned(Error::ok));
+            now += 1000;
+            core.tick();
+        }
+        ambientLightTests(core, light, now, owner);
+        Writer manual;
+        manual.text("brightness_mode");
+        manual.text("manual");
+        const auto result = core.handle({Method::settings_set, 1, false, manual.data}, owner);
+        CHECK(Reader{result.payload}.n(2) == unsigned(Error::ok));
+        core.tick();
+        CHECK(light.nextWake() == UINT64_MAX);
     }
 
     // appSetup prepares the panel before Core loads the durable settings.

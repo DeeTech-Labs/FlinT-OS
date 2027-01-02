@@ -31,9 +31,20 @@ fails, both display paths defer ordinary frames until Core accepts the new
 target. The adapter uses Core's retry deadline and sends a full frame before
 turning the backlight on.
 
+When the panel is off, automatic brightness pauses its ambient light requests.
+Apps and diagnostics still receive their requested samples. On wake from PWR,
+a double tap or an alarm, the adapter calls `Core::notifyDisplayWake()` before
+preparing the first full frame. Core resumes sampling for automatic brightness
+and checks the current backlight level. Until a new reading arrives, the last
+confirmed brightness applies within the current profile limit for up to one
+second. If no fresh reading arrives, brightness gradually moves toward the
+configured fallback level. If panel shutdown fails, sampling continues.
+
 After the backlight and panel both shut down successfully, the main task skips time redraw deadlines on the stock watch face. On an idle face this removes up to 60 deadlines per hour for minutes, or 3,600 with seconds enabled. These deadlines can coincide with other work. Timers, alarms, USB, Bluetooth and apps keep their own schedules. The first full frame on wake shows the current time.
 
 The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, the owner requests a fresh scene even if Core has no dirty event. The adapter writes all 280×240 pixels before `DISPON`, then restores the latest brightness. A failed shutdown triggers an immediate full redraw. If scene transfer, panel activation or backlight activation fails during wake, the owner retries after 100, 500 and 2000 ms. Even if Recovery appears after an SPI failure, the owner requests the normal scene again without waiting for a change in Core. Automatic retries stop after three failed attempts. A new PWR press starts another series.
+
+If the panel is still dark after the last wake retry, the owner tries to shut it down once. It waits for alerts to clear and requires a working wake source. A visible Recovery screen stays on. A confirmed shutdown pauses automatic brightness sampling and re-enables double tap. If the shutdown fails, sampling continues and PWR can start another wake without a loop of automatic retries.
 
 If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
 

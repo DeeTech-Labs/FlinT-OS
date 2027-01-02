@@ -68,11 +68,24 @@ public:
         if (wake_ || prompt || (!canWake && off_)) {
             wake_ = false;
             activity_ = true;
+            if (off_ && core)
+                core->notifyDisplayWake();
             if (!visible())
                 refresh(now);
         }
         if (off_)
             return false;
+        if (cancelWake_) {
+            // Recheck the live wake source and alert after the last failed frame.
+            // An inhibited shutdown waits for a state change. A failed shutdown
+            // requires a new wake request, never another automatic retry series.
+            deadline_ = UINT64_MAX;
+            if (canWake && !alert) {
+                cancelWake_ = false;
+                shutDown(core);
+            }
+            return false;
+        }
         if (core && waitForBrightness(*core, now))
             return false;
         if (waitingForBrightness_) {
@@ -99,12 +112,8 @@ public:
         const auto elapsed = now - last_;
         if (!inhibit && elapsed >= interval) {
             faultOffAt_ = UINT64_MAX;
-            if (displayOff()) {
-                off_ = true;
-                if (core)
-                    core->notifyDisplayOff();
+            if (shutDown(core))
                 return false;
-            }
             // A failed PWM stop or SPI command can leave either output uncertain.
             refresh(now);
             return true;
@@ -170,12 +179,16 @@ public:
             if (!refresh_)
                 refresh(now);
             constexpr unsigned delays[]{100, 500, 2000};
-            deadline_ =
-                attempts_ < std::size(delays) ? after(now, delays[attempts_++]) : UINT64_MAX;
+            if (attempts_ < std::size(delays))
+                deadline_ = after(now, delays[attempts_++]);
+            else {
+                cancelWake_ = waking_ && !displayVisible();
+                deadline_ = cancelWake_ ? now : UINT64_MAX;
+            }
             return;
         }
         if (refresh_ || (recovery_ && !displayInRecovery())) {
-            refresh_ = activity_ = recovery_ = false;
+            waking_ = refresh_ = activity_ = recovery_ = false;
             if (faultOffAt_ == UINT64_MAX)
                 last_ = now;
             deadline_ = now; // Re-evaluate alerts, recovery and the current timeout once.
@@ -186,8 +199,19 @@ private:
     static uint64_t after(uint64_t at, uint64_t ms) {
         return ms < UINT64_MAX - at ? at + ms : UINT64_MAX;
     }
+    bool shutDown(Core *core) {
+        if (!displayOff())
+            return false;
+        off_ = true;
+        waking_ = refresh_ = false;
+        if (core)
+            core->notifyDisplayOff();
+        return true;
+    }
     void refresh(uint64_t now, uint64_t faultOffAt = UINT64_MAX) {
         faultOffAt_ = faultOffAt;
+        waking_ |= off_;
+        cancelWake_ = false;
         off_ = false;
         refresh_ = true;
         motionKnown_ = reduced_ = false;
@@ -196,6 +220,7 @@ private:
     }
     bool (*reduceMotion_)();
     bool reduced_{}, motionKnown_{}, waitingForBrightness_{};
+    bool waking_{}, cancelWake_{};
     uint64_t last_{}, deadline_{UINT64_MAX}, faultOffAt_{UINT64_MAX};
     unsigned attempts_{};
     bool started_{}, off_{}, refresh_{}, wake_{}, alert_{}, activity_{}, recovery_{};

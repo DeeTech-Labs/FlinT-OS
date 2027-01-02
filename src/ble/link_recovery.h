@@ -8,9 +8,26 @@ namespace flint::ble {
 class LinkRecovery {
     enum class Resume { none, deferred, queued };
     std::atomic<Resume> resume_{Resume::none};
+    std::atomic<bool> incompleteRollback_{false};
 
 public:
     enum class Action { none, clearStartFailure, queueAdvertising };
+
+    // GATT setup failed before the host task started. A failed port deinit can leave
+    // only part of the stack alive. Neither stop nor another init is safe until reboot.
+    void finishGattRollback(
+        int error, std::atomic<bool> &initialized, std::atomic<int> &lifecycleError) {
+        if (!error) {
+            initialized = false;
+            return;
+        }
+        lifecycleError = error;
+        incompleteRollback_ = true;
+    }
+
+    bool blocked() const {
+        return incompleteRollback_.load();
+    }
 
     bool beginAdvertising(bool enabled, bool stopping) {
         resume_ = !enabled && !stopping ? Resume::deferred : Resume::none;

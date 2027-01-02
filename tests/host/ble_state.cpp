@@ -65,6 +65,32 @@ static void checkRecovery() {
     check(!recovery.takeQueued());
     check(recovery.reconcile(link) == none);
 
+    // NimBLE port init succeeded but GATT failed before the host task was started.
+    for (int result : {0, -1, 0x103}) {
+        Recovery rollback;
+        std::atomic<bool> initialized{true};
+        std::atomic<int> lifecycleError{0};
+        rollback.finishGattRollback(result, initialized, lifecycleError);
+        check(lifecycleError == result);
+        check(initialized == (result != 0));
+        link = {.state = "gatt_failed",
+            .initialized = initialized.load(),
+            .lifecycleFailed = lifecycleError != 0};
+        if (!result) {
+            check(!rollback.blocked());
+            check(rollback.reconcile(link) == clearStartFailure);
+            continue;
+        }
+        // Neither a pending off request nor a later enable can recover a partial deinit.
+        for (bool enabled : {false, true, false}) {
+            link.desired = enabled;
+            rollback.cancel();
+            check(rollback.blocked());
+            check(rollback.reconcile(link) == none);
+            check(link.status() == flint::BleLinkState::error);
+        }
+    }
+
     // Completed start failures can have either a numeric error or just a diagnostic name.
     for (auto state : {"memory_failed", "worker_failed", "queue_failed", "nvs_failed",
              "initialization_failed", "gatt_failed"}) {

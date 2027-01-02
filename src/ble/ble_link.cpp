@@ -376,8 +376,10 @@ static void startStack() {
     if (countError || serviceError) {
         state = "gatt_failed";
         ESP_LOGE("ble", "GATT setup failed: count=%d services=%d", countError, serviceError);
-        nimble_port_deinit();
-        initialized = false;
+        const auto cleanupError = nimble_port_deinit();
+        recovery.finishGattRollback(cleanupError, initialized, lifecycleError);
+        if (cleanupError != ESP_OK)
+            ESP_LOGE("ble", "GATT rollback failed: %s", esp_err_to_name(cleanupError));
         vQueueDelete(requests);
         requests = nullptr;
         return;
@@ -465,6 +467,8 @@ void startTransition(bool enabled) {
 }
 } // namespace
 flint::Error bleLinkCheckEnabled(bool enabled, uint32_t applicationReserve) {
+    if (recovery.blocked())
+        return flint::Error::invalid_state;
     if (!enabled || initialized || workerBusy)
         return flint::Error::ok;
     const auto free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -561,7 +565,7 @@ bool bleLinkPairingCommand(const char *payload, char *json, size_t capacity) {
     return written >= 0 && size_t(written) < capacity;
 }
 void bleLinkMaintain() {
-    if (workerBusy)
+    if (workerBusy || recovery.blocked())
         return;
     if (!transitionAttempted && (!desired || recovery.deferred())) {
         using Action = flint::ble::LinkRecovery::Action;
@@ -687,7 +691,7 @@ void bleLinkMaintain() {
     }
 }
 uint64_t bleLinkNextWake() {
-    if (workerBusy)
+    if (workerBusy || recovery.blocked())
         return UINT64_MAX;
     if (!transitionAttempted && desired != initialized) {
         if (desired || connection == BLE_HS_CONN_HANDLE_NONE || (response.empty() && !inFlight))

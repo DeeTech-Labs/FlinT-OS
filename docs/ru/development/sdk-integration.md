@@ -8,7 +8,7 @@ OS использует SDK из подмодуля `platform/` с `ContractRevi
 idf.py -B build/sdk-integration -DSDKCONFIG=build/sdk-integration/sdkconfig -DIDF_TARGET=esp32s3 build
 ```
 
-Генерация принадлежит SDK: `cmake/FlintGenerate.cmake` создаёт реестры и пакеты в `<build>/generated/sdk/`. OS использует сгенерированные заголовки перед исходными и формирует `factory.bin` из этих же системных пакетов. Примеры при сборке прошивки пропускаются; исходники SDK не перезаписываются. Подробности: [руководство SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/4aa499d0750a4b9b64526b7813017fd0257bfec1/docs/ru/SDK.md#генерация-без-изменения-исходников).
+Генерация принадлежит SDK: `cmake/FlintGenerate.cmake` создаёт реестры и пакеты в `<build>/generated/sdk/`. OS использует сгенерированные заголовки перед исходными и формирует `factory.bin` из этих же системных пакетов. Примеры при сборке прошивки пропускаются; исходники SDK не перезаписываются. Подробности: [руководство SDK](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/docs/ru/SDK.md#генерация-без-изменения-исходников).
 
 При обновлении SDK добавьте новую ревизию в индекс командой `git add platform`. Выполните `python3 tools/check_docs.py --sync-sdk-links` и проверьте изменения в README и руководствах. Затем добавьте обновлённые документы в тот же коммит. Без этого флага проверка только читает файлы.
 

@@ -2,15 +2,15 @@
 
 # Base applications and touch navigation
 
-Clock is declarative. It refreshes once a minute by default. With Settings → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. Apps shows four rows. Returning from an app or swiping in from the watch face restores the previous rows and focus. The list keeps its position in RAM until the watch restarts or the package catalog changes. Tap a row to launch it. Scroll vertically and tap the screen to stop scrolling. Swipe right to return to the watchface. The list reserves the bottom 8 px for Home.
+Clock is declarative. It refreshes once a minute by default. With Settings → Display → Seconds enabled, the built-in watchface displays HH:MM:SS and refreshes once per second while visible and synchronized. Swipe left anywhere on the default watchface to open Apps. On scripted watchfaces the rightmost 36 px remain reserved for this gesture. The panel tracks the finger, supports cancellation/reversal and can be grabbed during settling. The bar on the right marks where Apps slides in. The built-in watchface stays on the home screen. Apps shows four rows. Returning from an app or swiping in from the watch face restores the previous rows and focus. The list keeps its position in RAM until the watch restarts or the package catalog changes. Tap a row to launch it. Scroll vertically and tap the screen to stop scrolling. Swipe right to return to the watchface. The list reserves the bottom 8 px for Home.
 
 Swipe down from the top of the watchface to adjust brightness and sound. Start in the top 28 pixels and move down at least 48 pixels. Open **Apps → Watch faces** to preview or select an installed face. An Ignite package can contain multiple faces. All faces in a package install and update together. The launcher lists only app components. Holding still for 600 ms on a watchface opens the same chooser. On scripted faces, hold the right edge. Moving more than 8 pixels before the hold triggers cancels it.
 
 Swipe up from the bottom edge of an app to return to the selected watchface. Start higher to scroll. System confirmation prompts keep their own controls.
 
-Settings shows Bluetooth availability, UTC offset (15-minute steps), seconds and reduced motion. Tap the globe in the header to change language. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/770e311f7f509b96b32351d6db01a7703cf8bcf2/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
+In Settings, open Display to toggle seconds or animations. In Date & time, tap − or + to change the UTC offset in 15-minute steps. Swipe right to return to the list. Tap Language to switch languages or Bluetooth to control the radio. Bluetooth controls are disabled if the radio is unavailable. See the [system screen layout](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f6d5524f212d28ecf31a27d20e766411c5203115/docs/en/UI-LAYOUT.md). Shared SDK input carries coordinates, pointer ID, generation and monotonic timestamp.
 
-In **Settings**, tap **Power →** in the top row. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
+Open **Settings → Power**. Tap the profile you want. The arrow marks the saved choice. You can also switch profiles in Flare.
 
 | Profile | Effect |
 |---|---|
@@ -22,7 +22,7 @@ In **Settings**, tap **Power →** in the top row. Tap the profile you want. The
 
 The last three profiles pause background services and disable system animations and seconds on the built-in clock. Switching profiles preserves your preferences and Bluetooth state. When you drag the slider, Quick settings shows the requested brightness. After release it shows the limited level acknowledged by the driver.
 
-In **Settings → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
+In **Settings → Display → Screen timeout**, tap the row to cycle through 5, 10, 15, 30 or 60 seconds of inactivity. The default is 15 seconds. The screen gradually dims two seconds before turning off. With reduced motion it dims in one step. While it is visible, a touch or button restores brightness and performs its usual action.
 
 In **Apps → Countdown**, tap 1, 5 or 15 minutes to start immediately. For a custom interval, tap **Edit**, set the duration, then tap **Done → Start**. Return to the watch face or use another app. The countdown uses monotonic time and stays on schedule across time zone changes. At the deadline, tap **Repeat** or **Stop**. Only one system countdown runs at a time. Restarting the watch clears it. The separately installed **Timer** example counts down only while open.
 
@@ -41,7 +41,7 @@ which reads coordinates over the shared I2C bus and notifies Core. The Core owne
 calls `touchMaintain()` and forwards events through `Core::postInput` before `Core::tick`.
 Immediately after `tick`, Core calls `touchPublishGeneration()` so that touches during
 the first frame already belong to the newly opened application.
-With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/770e311f7f509b96b32351d6db01a7703cf8bcf2/docs/en/ARCHITECTURE.md).
+With `FLINT_HAS_TOUCH=0` the CST816 interrupt handler is disabled. [SDK contracts and limitations](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/f6d5524f212d28ecf31a27d20e766411c5203115/docs/en/ARCHITECTURE.md).
 
 The first tap on the built-in Apps panel can start while Core launches the menu
 shown in the preview. Before the next `tick`, Core checks the generation and contact

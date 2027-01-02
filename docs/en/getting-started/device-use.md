@@ -15,7 +15,7 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/4aa499d0750a4b9b64526b7813017fd0257bfec1/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/3a8b6694f2783d0e71f186acf65ea0c088fb2767/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -50,8 +50,14 @@ The date on this page is an example. Tap the language code at the top right
 to switch between English and Russian.
 
 The stock watch face and its preview use your time and date formats.
-Events adjusts the display without rescheduling saved entries.
+Changing the format through Companion updates an open Events list or editor
+in place. The event date, draft title and selected time stay the same.
 Installed watch faces follow their own designs.
+
+Swipe down from the top of the watch face and tap **Use Economy**.
+**Turn economy off** always returns to Balanced. In **Watch only**, tap
+**Exit** for Balanced or **Economy** to go straight to Economy. Either
+choice closes the panel.
 
 The profile configures manual brightness and buzzer mute. Without an external ambient
 light sensor, enabling automatic brightness returns `not_supported`.

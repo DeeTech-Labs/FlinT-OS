@@ -13,7 +13,7 @@ class TouchState {
 public:
     using Post = flint::Error (*)(void *, flint::InputEvent);
     void sample(bool valid, bool down, int x, int y, uint64_t generation, uint64_t at, Post post,
-        void *context);
+        void *context, bool releasePoint = false);
     void flush(uint64_t generation, uint64_t at, Post post, void *context);
     bool busy() const {
         return contact_ || suppressed_ || cancel_;

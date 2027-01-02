@@ -128,7 +128,7 @@ void touchWorkerMaintain(uint64_t at) {
     flint::modules::TouchSample sample{};
     const auto error = controller.read(sample);
     int x = sample.x, y = sample.y;
-    const bool hasPoint = sample.down || (detect && sample.releasePoint);
+    const bool hasPoint = sample.down || sample.releasePoint;
     const bool valid = error == ESP_OK && (!hasPoint || FLINT_TOUCH_TRANSFORM.map(x, y));
     portENTER_CRITICAL(&lock);
     const bool current = epoch == screenEpoch;
@@ -139,7 +139,7 @@ void touchWorkerMaintain(uint64_t at) {
         wakePending = true;
     const bool follow = publish ? sample.down : wakeOnly && doubleTap.tracking();
     if (publish)
-        records.push({at, acquisitionGeneration, x, y, valid, sample.down});
+        records.push({at, acquisitionGeneration, x, y, valid, sample.down, sample.releasePoint});
     if (valid)
         ready = true;
     if (acquisition == Acquisition::reading)
@@ -245,8 +245,8 @@ void touchMaintain() {
             state.sample(record.valid && !record.down, false, 0, 0, current, at, post, nullptr);
             continue;
         }
-        state.sample(
-            record.valid, record.down, record.x, record.y, current, record.at, post, nullptr);
+        state.sample(record.valid, record.down, record.x, record.y, current, record.at, post,
+            nullptr, record.releasePoint);
     }
 }
 void touchInterrupt() {} // IRQ is owned by the hardware worker.

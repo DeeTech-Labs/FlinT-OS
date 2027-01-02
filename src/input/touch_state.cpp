@@ -33,7 +33,7 @@ void TouchState::cancel(uint64_t at, Post post, void *context) {
     flush(generation_, at, post, context);
 }
 void TouchState::sample(bool valid, bool down, int x, int y, uint64_t generation, uint64_t at,
-    Post post, void *context) {
+    Post post, void *context, bool releasePoint) {
     flush(generation, at, post, context);
     if (!valid) {
         cancel(at, post, context);
@@ -42,6 +42,12 @@ void TouchState::sample(bool valid, bool down, int x, int y, uint64_t generation
     }
     if (!down) {
         if (delivered_) {
+            // A point on UP can be the only sample of a fast movement.
+            // Zero-contact reports carry no coordinates, even at the origin.
+            if (releasePoint) {
+                x_ = int16_t(x);
+                y_ = int16_t(y);
+            }
             const auto error =
                 post(context, {flint::InputKind::touch_up, 0, generation_, x_, y_, 0, at});
             if (error != flint::Error::ok)

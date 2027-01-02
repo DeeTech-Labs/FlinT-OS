@@ -53,7 +53,8 @@ add_executable(cst816_tests cst816.cpp ../../src/modules/cst816/cst816.cpp
 target_include_directories(cst816_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated"
     cst816_idf peripherals_idf idf ../../src)
 target_link_libraries(cst816_tests PRIVATE Flint::Platform)
-add_test(NAME cst816_driver COMMAND cst816_tests)
+add_test(NAME cst816_driver COMMAND cst816_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../temp" "${CMAKE_CURRENT_BINARY_DIR}/platform/generated/factory")
 
 # Compile absent-device adapters without any peripheral driver headers/dependencies.
 add_library(disabled_device_adapters OBJECT ../../src/display/disabled.cpp ../../src/input/disabled.cpp)

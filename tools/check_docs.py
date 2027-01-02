@@ -9,31 +9,28 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from markdown_it import MarkdownIt
+
 ROOT = Path(__file__).resolve().parents[1]
 SDK_BLOB = "https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/"
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+MARKDOWN = MarkdownIt("commonmark").disable("inline")
 LINK = re.compile(r'\]\(([^\s)]+)(?:\s+"[^"]*")?\)|\b(?:href|src)=["\']([^"\']+)["\']')
 
 
-def outside_fences(text: str) -> str:
-    """Mask fenced blocks without shifting link offsets or joining adjacent lines."""
-    lines = text.splitlines(keepends=True)
-    opening = ""
-    for index, line in enumerate(lines):
-        body = line.rstrip("\r\n")
-        match = FENCE.fullmatch(body)
-        if not opening:
-            if not match or (match[1][0] == "`" and "`" in match[2]):
-                continue
-            opening = match[1]
-        elif match and match[1].startswith(opening) and not match[2].strip(" \t"):
-            opening = ""
-        lines[index] = " " * len(body) + line[len(body):]
-    return "".join(lines)
+def outside_code_blocks(text: str) -> str:
+    """Mask CommonMark code blocks without changing source offsets."""
+    # Token maps refer to lines after newline normalization. Keep the original
+    # separators in odd slots so CRLF, lone CR and Unicode text stay aligned.
+    parts = re.split(r"(\r\n?|\n)", text)
+    for token in MARKDOWN.parse(text):
+        if token.type in ("fence", "code_block") and token.map:
+            for line in range(*token.map):
+                parts[2 * line] = " " * len(parts[2 * line])
+    return "".join(parts)
 
 
 def anchors(text: str) -> set[str]:
-    text = outside_fences(text)
+    text = outside_code_blocks(text)
     result = set(re.findall(r'\b(?:id|name)=["\']([^"\']+)["\']', text))
     counts: dict[str, int] = {}
     for heading in re.findall(r"^#{1,6}\s+(.+)$", text, re.MULTILINE):
@@ -57,7 +54,7 @@ def sdk_revision() -> str:
 def sync_links(text: str, pin: str) -> str:
     # Preserve fenced examples, release history and links outside the SDK.
     edits = []
-    for match in LINK.finditer(outside_fences(text)):
+    for match in LINK.finditer(outside_code_blocks(text)):
         group = 1 if match[1] else 2
         url = match[group]
         if url.startswith(SDK_BLOB):
@@ -82,7 +79,7 @@ def check(root: Path, pin: str, *, sync: bool = False) -> list[str]:
             if updated != text:
                 source.write_bytes(updated.encode("utf-8"))
                 text = updated
-        for match in LINK.finditer(outside_fences(text)):
+        for match in LINK.finditer(outside_code_blocks(text)):
             url = next(value for value in match.groups() if value is not None)
             parts = urlsplit(url)
             if url.startswith(SDK_BLOB):

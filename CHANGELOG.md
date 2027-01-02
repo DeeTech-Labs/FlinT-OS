@@ -78,6 +78,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Preserve SDK link examples inside block quotes and lists during documentation checks and updates. The host checker and tooling tests now use CommonMark. Install their dependency with `python3 -m pip install -r tools/requirements-docs.txt`.
 - Keep literal links and line endings in Markdown code fences intact when synchronizing SDK links. The checker ignores example links, headings and HTML anchors in backtick and tilde fences.
 - Open the Events guides and other SDK documentation at the pinned revision on GitHub. Check the destinations and anchors locally even when the submodule is initialized.
 - Correct the device guide to show how to turn Bluetooth back on in Spark Settings or through Flare over USB. Match the service, clock and recovery instructions to the controls in both languages.

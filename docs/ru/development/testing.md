@@ -8,6 +8,7 @@
 Команды выполняются из корня в подходящем окружении C++/Python. Используйте отдельные каталоги сборки для OS host tests и закреплённого SDK.
 
 ```sh
+python3 -m pip install -r tools/requirements-docs.txt
 python3 -m unittest discover -s tests/tooling -v
 python3 tools/check_docs.py
 cmake -S tests/host -B build/host -DCMAKE_BUILD_TYPE=Debug

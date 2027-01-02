@@ -38,3 +38,5 @@ jobs:
                     . /opt/esp/idf/export.sh
                     python -m pip install Pillow
                     idf.py -DSDKCONFIG=config/sdkconfig -DIDF_TARGET=esp32s3 build
+            - name: Check OTA headroom and factory image
+              run: python3 -B tools/check_flash_headroom.py build

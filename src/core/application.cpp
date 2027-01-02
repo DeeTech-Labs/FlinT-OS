@@ -165,8 +165,10 @@ void appSetup(bool trustReady) {
     platform.present = [](const FlintRender::Scene &scene) {
 #if FLINT_DISPLAY_IDLE
         if (!displayIdle.visible() ||
-            displayIdle.waitForBrightness(*core, core->platform().monotonic()))
+            displayIdle.waitForBrightness(*core, core->platform().monotonic())) {
+            core->notifyFrameFailed();
             return;
+        }
 #endif
         const auto start = esp_timer_get_time();
         displayScene(*core, scene);
@@ -442,16 +444,20 @@ void appLoop() {
             std::max(counters.maxSceneUs, uint64_t(esp_timer_get_time() - sceneStart));
 #if FLINT_DISPLAY_IDLE
         if (displayIdle.waitForBrightness(*core, core->platform().monotonic())) {
+            core->notifyFrameFailed();
             syncDisplayInput();
             return;
         }
 #endif
-        if (error == flint::Error::ok)
+        if (error == flint::Error::ok) {
             displayScene(*core, scene);
+        } else {
+            core->notifyFrameFailed();
 #if FLINT_HAS_DISPLAY
-        else if (!displayInRecovery() || !displayVisible())
-            displayRecovery("Scene unavailable");
+            if (!displayInRecovery() || !displayVisible())
+                displayRecovery("Scene unavailable");
 #endif
+        }
 #if FLINT_DISPLAY_IDLE
         displayIdle.presented(core->platform().monotonic());
         syncDisplayInput();

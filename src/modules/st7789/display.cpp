@@ -554,22 +554,26 @@ void displayBegin() {
 }
 
 void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
-    if (core.brightnessRestorePending())
-        return;
-    if (scene.width != Width || scene.height != Height) {
-        displayRecovery("Unsupported canvas size");
-        return;
-    }
-    if (!panel.ready())
-        return;
+    const auto failed = [&](const char *reason = nullptr) {
+        core.notifyFrameFailed();
+        if (reason)
+            displayRecovery(reason);
+    };
+    if (core.brightnessRestorePending() || !panel.ready())
+        return failed();
+    if (!scene.valid)
+        return failed("Scene unavailable");
+    if (scene.width != Width || scene.height != Height)
+        return failed("Unsupported canvas size");
     if (!pixels) {
         // A failed boot SPI/PWM transfer can leave the recovery screen dark.
-        if (!displayVisible())
-            displayRecovery("Framebuffer unavailable");
-        return;
+        return failed(displayVisible() ? nullptr : "Framebuffer unavailable");
     }
-    const auto dirty =
-        havePrevious ? frameDirty(scratch.previous, scene) : Bounds{0, 0, Width, Height};
+    // A reopened prompt can be pixel-identical to a cancelled one. Give each
+    // pending page its own complete transfer, even with a comparison buffer.
+    const bool acknowledge = core.frameAcknowledgementPending();
+    const bool reuse = havePrevious && !acknowledge;
+    const auto dirty = reuse ? frameDirty(scratch.previous, scene) : Bounds{0, 0, Width, Height};
     if (dirty.w <= 0 || dirty.h <= 0) {
         if (havePrevious && scratch.previous.count != scene.count)
             scratch.previous = scene;
@@ -577,7 +581,7 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     }
     const auto prepareStart = esp_timer_get_time();
     const bool compare =
-        havePrevious && prior && (area(dirty) > 4096 || scratch.previous.count != scene.count);
+        reuse && prior && (area(dirty) > 4096 || scratch.previous.count != scene.count);
     auto clip = dirty;
     const int dx = compare ? preparePixels(scene, clip) : 0;
     const bool shifted = dx != 0;
@@ -594,10 +598,8 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     for (size_t i = 0; i < plan.count; ++i) {
         const auto window = plan.regions[i];
         auto spiStart = esp_timer_get_time();
-        if (!check(panel.setWindow(window.x, window.y, window.w, window.h))) {
-            displayRecovery("Display transfer failed");
-            return;
-        }
+        if (!check(panel.setWindow(window.x, window.y, window.w, window.h)))
+            return failed("Display transfer failed");
         spiUs += esp_timer_get_time() - spiStart;
         const int maxRows = stripeRows(window.w);
         for (int y = window.y; y < window.y + window.h;) {
@@ -611,10 +613,8 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
                         pixels.get() + (y + row) * Width + window.x, window.w * 2);
             copyUs += esp_timer_get_time() - copyStart;
             spiStart = esp_timer_get_time();
-            if (!check(panel.writePixels({dmaRow, size_t(window.w * rows)}))) {
-                displayRecovery("Display transfer failed");
-                return;
-            }
+            if (!check(panel.writePixels({dmaRow, size_t(window.w * rows)})))
+                return failed("Display transfer failed");
             spiUs += esp_timer_get_time() - spiStart;
             transferredPixels += window.w * rows;
             y += rows;
@@ -626,11 +626,13 @@ void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
     maxCopyUs = std::max(maxCopyUs, copyUs);
     maxSpiUs = std::max(maxSpiUs, spiUs);
     if (!enableAfterFrame())
-        return;
+        return failed();
     recovery = false;
     std::construct_at(&scratch.previous, scene);
     havePrevious = true;
     shiftedFrames += shifted;
+    if (acknowledge)
+        core.notifyFramePresented(scene);
 }
 
 void displayRecovery(const char *message) {

@@ -120,6 +120,8 @@ public:
         }
         if (!displayVisible() && !recovery_) {
             // A brightness update can fail without invalidating the Core scene.
+            if (core)
+                core->notifyFrameFailed();
             refresh(now, inhibit ? UINT64_MAX : after(last_, interval));
             return true;
         }
@@ -147,6 +149,8 @@ public:
             step = reduced_ ? DisplayDimSteps : 1 + unsigned((elapsed - dimAfter) / StepMs);
         }
         if (!displayDim(step)) {
+            if (core)
+                core->notifyFrameFailed();
             refresh(now, inhibit ? UINT64_MAX : after(last_, interval));
             return true;
         }
@@ -200,8 +204,11 @@ private:
         return ms < UINT64_MAX - at ? at + ms : UINT64_MAX;
     }
     bool shutDown(Core *core) {
-        if (!displayOff())
+        if (!displayOff()) {
+            if (core)
+                core->notifyFrameFailed();
             return false;
+        }
         off_ = true;
         waking_ = refresh_ = false;
         if (core)

@@ -6,6 +6,12 @@ The ST7789 driver (`src/modules/st7789/st7789.cpp`) uses ESP-IDF SPI Master. The
 
 The [Spark display](../hardware/spark.md) has rounded corners with a radius of about 43 pixels. The IgniteSDK renderer uses the entire 280×240 rectangle. At 40 MHz, transmitting the RGB565 pixels alone takes 26.88 ms for a full frame.
 
+## Confirming removal on Spark
+
+In the app list, press and hold an installed package, select “Remove package” and wait for “Remove package?”. Tap again to confirm. If display output fails or a pairing code interrupts the prompt, reopen the package details.
+
+When `Core::frameAcknowledgementPending()` returns `true`, Spark transfers a full frame even if the new prompt looks identical to the previous one. The main task calls `Core::notifyFramePresented` after all SPI transfers succeed and the panel and backlight are enabled. A touch recorded before completion or in the same millisecond cannot confirm removal. If scene generation or display output fails, `Core::notifyFrameFailed` cancels the action. Displaying Recovery successfully does not acknowledge the prompt. The driver checks SPI and PWM results without reading the image back from the panel.
+
 ## Spark screen timeout
 
 [Timeout selection and wake](input-and-system-ui.md) work on USB power. The main task reads `Core::screenTimeoutSeconds()` from IgniteSDK. Build the firmware and factory packages with the same SDK revision supporting `screen_timeout_s`.

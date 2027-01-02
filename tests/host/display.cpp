@@ -34,6 +34,7 @@ struct Transfer {
 struct Fake {
     bool bus{}, dc{}, failAllocation{}, noPsram{}, failBus{}, failDevice{};
     bool failBacklight{};
+    uint64_t ioTime{};
     unsigned light{};
     std::vector<unsigned> backlightLevels;
     int backlightCalls{}, backlightAtTransfer{};
@@ -1244,6 +1245,187 @@ static void ambientLightTests(
     now += 1000;
 }
 
+#ifdef FLINT_ENABLE_LUA
+void removalTests(const std::filesystem::path &root, const char *factory, bool prior) {
+    using namespace flint;
+    namespace fs = std::filesystem;
+    auto &s = fake();
+    if (!prior)
+        s.failAllocationAt = s.allocations + 2;
+    displayBegin();
+    CHECK(prior || s.allocations == s.failAllocationAt);
+    s.failAllocationAt = 0;
+    Platform platform;
+    Platform::PairingPrompt prompt;
+    platform.system_ui = true;
+    platform.pairing_prompt = [&] { return prompt; };
+    uint64_t now = 1000;
+    // Advance one millisecond per SPI/PWM call to distinguish paint from completion.
+    platform.monotonic = [&] { return now + s.ioTime; };
+    platform.brightness_apply = displayBrightness;
+    CHECK(fs::create_directory(root));
+    Core core(root.string(), factory, platform);
+    CHECK(core.begin() == Error::ok);
+    const auto sample = fs::path(factory).parent_path() / "examples/counter/sample.ignit";
+    fs::copy_file(sample, core.packages().staging());
+    std::string id;
+    CHECK(core.packages().commit(core.packages().staging(), id) == Error::ok);
+    const auto ref = root / (id + ".ref");
+    int slot = 0;
+    core.packages().visit([&](const Installed &app) {
+        if (app.manifest.id == id)
+            return false;
+        for (const auto &item : app.manifest.components)
+            if (launcherApp(app, item))
+                ++slot;
+        return true;
+    });
+    const auto touch = [&](InputKind kind, int16_t y, uint64_t at = 0) {
+        now += 33;
+        CHECK(core.postInput({kind, 0, core.runtime().generation(), 120, y, 0,
+                  at ? at : platform.monotonic()}) == Error::ok);
+        core.tick();
+    };
+    const auto tap = [&](int16_t y, uint64_t at = 0) {
+        touch(InputKind::touch_down, y, at);
+        touch(InputKind::touch_up, y);
+    };
+    FlintRender::Scene scene;
+    const auto read = [&] {
+        CHECK(core.scene(scene) == Error::ok);
+        return std::string(reinterpret_cast<const char *>(scene.data), scene.used);
+    };
+    const auto confirmation = [&] {
+        CHECK(core.launch("system.launcher", "main") == Error::ok);
+        core.tick();
+        CHECK(core.postInput({InputKind::rotate, -32, core.runtime().generation()}) == Error::ok);
+        core.tick();
+        CHECK(core.postInput({InputKind::rotate, slot, core.runtime().generation()}) == Error::ok);
+        core.tick();
+        read();
+        int16_t y = -1;
+        for (unsigned i = 0; i < scene.count; ++i) {
+            const auto &op = scene.ops[i];
+            if (op.kind == FlintRender::CatalogIcon && op.extra == unsigned(slot + 1))
+                y = op.y + 24;
+        }
+        CHECK(y > 0);
+        displayScene(core, scene);
+        touch(InputKind::touch_down, y);
+        now += 567;
+        touch(InputKind::touch_up, y);
+        CHECK(read().find("Publisher") != std::string::npos);
+        displayScene(core, scene);
+        tap(202);
+        CHECK(read().find("Remove package?") != std::string::npos);
+        CHECK(core.frameAcknowledgementPending());
+    };
+
+    confirmation();
+    const auto stale = scene;
+    // Force full GRAM writes, then fail CASET, the final stripe, DISPON or PWM.
+    for (int failure : {1, 45, 46, 0}) {
+        CHECK(displayOff());
+        clearTransfers();
+        s.failTransfer = failure;
+        s.failBacklight = !failure;
+        displayScene(core, scene);
+        s.failTransfer = 0;
+        s.failBacklight = false;
+        if (failure == 1 || failure == 45)
+            CHECK(displayInRecovery() && displayVisible());
+        else
+            CHECK(!displayVisible() && s.pixelWrites == 40);
+        CHECK(read().find("Remove package?") == std::string::npos);
+        CHECK(fs::exists(ref));
+        confirmation();
+    }
+    scene.valid = false;
+    displayScene(core, scene);
+    CHECK(displayInRecovery() && read().find("Remove package?") == std::string::npos);
+    confirmation();
+
+    // The old page has identical text, but belongs to a cancelled interaction.
+    displayScene(core, stale);
+    core.notifyFramePresented(stale);
+    tap(150);
+    CHECK(core.frameAcknowledgementPending() && fs::exists(ref));
+    clearTransfers();
+    displayScene(core, scene);
+    CHECK(!core.frameAcknowledgementPending() && s.pixelBytes == 280 * 240 * 2);
+    const auto completed = platform.monotonic();
+    tap(150, completed - 1);
+    tap(150, completed);
+    CHECK(fs::exists(ref));
+
+    // Losing the pressed-state repaint must cancel even a previously visible prompt.
+    touch(InputKind::touch_down, 150);
+    read();
+    clearTransfers();
+    s.failTransfer = 1;
+    displayScene(core, scene);
+    s.failTransfer = 0;
+    CHECK(displayInRecovery());
+    touch(InputKind::touch_up, 150);
+    CHECK(fs::exists(ref));
+
+    // A PWM fault between frames invalidates the prompt before a repaint.
+    confirmation();
+    displayScene(core, scene);
+    firmware::DisplayIdle idle([] { return true; });
+    CHECK(!idle.render(false, platform.monotonic(), 5, true, false, false, &core));
+    now += 3000;
+    s.failBacklight = true;
+    CHECK(idle.render(false, platform.monotonic(), 5, true, false, false, &core));
+    s.failBacklight = false;
+    CHECK(!displayVisible() && read().find("Remove package?") == std::string::npos);
+    displayScene(core, scene);
+    CHECK(displayVisible() && fs::exists(ref));
+
+    confirmation();
+    displayScene(core, scene);
+    touch(InputKind::touch_down, 150);
+    prompt.code = 123456;
+    touch(InputKind::touch_up, 150);
+    CHECK(read().find("123456") != std::string::npos);
+    displayScene(core, scene);
+    prompt.code = -1;
+    core.tick();
+    CHECK(fs::exists(ref));
+
+    confirmation();
+    CHECK(displayOff());
+    displayScene(core, scene);
+    CHECK(displayVisible());
+    tap(150, platform.monotonic() - 1); // Before the final PWM call.
+    CHECK(fs::exists(ref));
+    clearTransfers();
+    displayScene(core, scene);
+    CHECK(!s.attempts);
+    tap(150);
+    CHECK(!fs::exists(ref));
+    touch(InputKind::touch_up, 150);
+    CHECK(read().find("Package removed") != std::string::npos);
+    displayScene(core, scene);
+    tap(202);
+    core.tick();
+
+    // No framebuffer at boot. Once Recovery is visible and the launcher
+    // has settled, another failed frame must not schedule an immediate retry.
+    s.failAllocation = true;
+    displayBegin();
+    s.failAllocation = false;
+    read();
+    displayScene(core, scene);
+    CHECK(displayVisible() && displayInRecovery());
+    core.tick();
+    read();
+    displayScene(core, scene);
+    CHECK(core.nextWake() > platform.monotonic());
+    CHECK(!core.tick());
+}
+#endif
+
 void settingsTests(const char *temp, const char *factory) {
     using namespace flint;
     namespace fs = std::filesystem;
@@ -1595,6 +1777,10 @@ void settingsTests(const char *temp, const char *factory) {
             CHECK(Reader{reply.payload}.n(2) == unsigned(Error::ok));
         }
     }
+#ifdef FLINT_ENABLE_LUA
+    removalTests(path / "prior", factory, true);
+    removalTests(path / "single", factory, false);
+#endif
     fs::remove_all(path);
 }
 
@@ -2060,6 +2246,7 @@ esp_err_t spi_bus_free(int) {
 }
 esp_err_t spi_device_transmit(spi_device_handle_t, spi_transaction_t *transaction) {
     auto &s = fake();
+    ++s.ioTime;
     if (++s.attempts == s.failTransfer)
         return ESP_FAIL;
     const auto *bytes = (transaction->flags & SPI_TRANS_USE_TXDATA)
@@ -2116,6 +2303,7 @@ esp_err_t gpio_set_level(gpio_num_t pin, uint32_t value) {
 }
 esp_err_t deviceBacklight(unsigned percent) {
     auto &s = fake();
+    ++s.ioTime;
     CHECK(percent <= 100);
     s.backlightLevels.push_back(percent);
     ++s.backlightCalls;

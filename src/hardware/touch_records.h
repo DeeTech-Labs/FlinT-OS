@@ -6,7 +6,7 @@ namespace flint::hardware {
 struct RawTouch {
     uint64_t at{}, generation{};
     int x{}, y{};
-    bool valid{}, down{};
+    bool valid{}, down{}, releasePoint{};
 };
 // Caller supplies synchronization. Overflow invalidates the entire old gesture;
 // the Core adapter must cancel before it interprets the retained records.

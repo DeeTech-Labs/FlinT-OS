@@ -15,7 +15,7 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/b22ca85a500a640b4c120040d2c3820fe423591f/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/4aa499d0750a4b9b64526b7813017fd0257bfec1/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -37,9 +37,22 @@ Package updates never grant new permissions automatically.
 On the watch, open **Apps → Services** and select a service. Tap **Stop** to stop it
 or **Revoke** to also withdraw permission to start it.
 If touch input is unavailable, use Flare over USB.
+
+## Settings and sensor readings
+
 In Flare, open **My watch → Watch settings → Time and time zone**. Set the UTC offset and
 click **Apply to watch** or turn on **Follow this computer’s time zone**. Click **Sync time**
 and wait for confirmation. Core may have accepted the time even if the RTC reports a failure.
+
+On Spark, open **Settings → Formats**. Tap a row to switch between 12 and
+24 hours, choose the date order or start the week on Monday or Sunday.
+The date on this page is an example. Tap the language code at the top right
+to switch between English and Russian.
+
+The stock watch face and its preview use your time and date formats.
+Events adjusts the display without rescheduling saved entries.
+Installed watch faces follow their own designs.
+
 The profile configures manual brightness and buzzer mute. Without an external ambient
 light sensor, enabling automatic brightness returns `not_supported`.
 Battery voltage requires a connected battery and [monitoring enabled](../hardware/spark.md).

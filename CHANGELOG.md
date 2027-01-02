@@ -17,6 +17,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
+- Use IgniteSDK `4aa499d` for Spark. Choose 12 or 24 hours, date order and first weekday in Settings → Formats. The stock clock, preview and Events follow the selection. Installing the new firmware requires a matching factory image. User data and the partition layout are unchanged.
+- Skip minute and second redraw deadlines for the stock Spark watch face while the panel is off. Waking the display draws a full frame with the current time.
 - Update IgniteSDK to `746ad0a`. Failed package replacements preserve the partial upload and interrupted updates keep the previous rollback target. A rejected watch face selection restores the foreground. Tapping the Apps scroll indicator no longer opens a row. Flash the firmware and factory image together.
 - Pin IgniteSDK `c9ff0ab` for the 14-package Spark factory image, including `system.calendar`. Classic and Orbit preview the captured local time and UTC offset together. Apps uses less Lua memory on startup and restores the last four visible rows until a catalog change or restart. A failed removal keeps the selected roles, permissions and autostart settings if the package remains installed. Update the firmware and `factory.bin` together. The partition layout is unchanged.
 - Use IgniteSDK `205a991` for Countdown and preserve the first touch if the watch face chooser is replaced before the next frame. Update the firmware and factory image together.

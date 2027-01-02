@@ -3,6 +3,7 @@
 #include "board/device_touch.h"
 #include "core/bridge.h"
 #include "cst816.h"
+#include "double_tap.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -22,7 +23,9 @@ flint::hardware::TouchRecords records;
 enum class Acquisition : uint8_t { offline, idle, initializing, pending, reading };
 Acquisition acquisition{};
 bool ready{}, sampling{};
-bool screenActive = true;
+TouchMode mode = TouchMode::active;
+flint::modules::DoubleTap doubleTap;
+bool wakePending{};
 uint32_t screenEpoch{};
 uint64_t generation{}, nextRead{};
 // Only the hardware worker schedules resets. A valid report replenishes the budget.
@@ -36,8 +39,8 @@ flint::Error post(void *, flint::InputEvent event) {
 void IRAM_ATTR wake(void *) {
     // Coalesce edges until the worker starts the next transfer, even across worker passes.
     portENTER_CRITICAL_ISR(&lock);
-    const bool notify =
-        screenActive && acquisition != Acquisition::offline && acquisition != Acquisition::pending;
+    const bool notify = mode != TouchMode::blocked && !wakePending &&
+        acquisition != Acquisition::offline && acquisition != Acquisition::pending;
     if (notify)
         acquisition = Acquisition::pending;
     portEXIT_CRITICAL_ISR(&lock);
@@ -47,6 +50,8 @@ void IRAM_ATTR wake(void *) {
 void stopAndScheduleRetry(uint64_t at, esp_err_t error) {
     portENTER_CRITICAL(&lock);
     ready = false;
+    doubleTap = {};
+    wakePending = false;
     acquisition = Acquisition::offline;
     portEXIT_CRITICAL(&lock);
     controller.stop();
@@ -108,13 +113,14 @@ void touchWorkerMaintain(uint64_t at) {
     if (!sampling || at < nextRead)
         return;
     portENTER_CRITICAL(&lock);
-    if (!screenActive) {
+    if (mode == TouchMode::blocked || wakePending) {
         acquisition = Acquisition::idle;
         sampling = false;
         portEXIT_CRITICAL(&lock);
         return;
     }
     const auto epoch = screenEpoch;
+    const bool detect = mode == TouchMode::wakeOnly;
     const auto acquisitionGeneration = generation;
     // An edge during the read may start a new contact just as this one ends.
     acquisition = Acquisition::reading;
@@ -122,9 +128,16 @@ void touchWorkerMaintain(uint64_t at) {
     flint::modules::TouchSample sample{};
     const auto error = controller.read(sample);
     int x = sample.x, y = sample.y;
-    const bool valid = error == ESP_OK && (!sample.down || FLINT_TOUCH_TRANSFORM.map(x, y));
+    const bool hasPoint = sample.down || (detect && sample.releasePoint);
+    const bool valid = error == ESP_OK && (!hasPoint || FLINT_TOUCH_TRANSFORM.map(x, y));
     portENTER_CRITICAL(&lock);
-    const bool publish = screenActive && epoch == screenEpoch;
+    const bool current = epoch == screenEpoch;
+    const bool publish = current && mode == TouchMode::active;
+    const bool wakeOnly = current && detect;
+    const bool recognized = wakeOnly && doubleTap.sample(valid, sample.down, hasPoint, x, y, at);
+    if (recognized)
+        wakePending = true;
+    const bool follow = publish ? sample.down : wakeOnly && doubleTap.tracking();
     if (publish)
         records.push({at, acquisitionGeneration, x, y, valid, sample.down});
     if (valid)
@@ -138,24 +151,37 @@ void touchWorkerMaintain(uint64_t at) {
     if ((error != ESP_OK && error != ESP_ERR_INVALID_RESPONSE) || invalidSamples >= 3)
         stopAndScheduleRetry(at, error == ESP_OK ? ESP_ERR_INVALID_RESPONSE : error);
     else
-        sampling = sample.down || !valid;
+        sampling = follow || (current && !valid);
     // Retain the earliest read time across idle IRQs without polling an idle controller.
     nextRead = at + 16;
-    if (publish)
-        coreWake(CoreWakeWork); // Notification only: raw input is interpreted on Core.
+    if (publish || recognized)
+        coreWake(CoreWakeWork);
 }
-void touchSetScreenActive(bool active) {
+bool touchTakeDoubleTap() {
     portENTER_CRITICAL(&lock);
-    screenActive = active;
+    const bool pending = wakePending;
+    wakePending = false;
+    portEXIT_CRITICAL(&lock);
+    return pending;
+}
+void touchSetMode(TouchMode next) {
+    portENTER_CRITICAL(&lock);
+    if (mode == next) {
+        portEXIT_CRITICAL(&lock);
+        return;
+    }
+    mode = next;
+    doubleTap = {};
+    wakePending = false;
     ++screenEpoch;
     records.discard();
     if (acquisition == Acquisition::pending)
         acquisition = Acquisition::idle;
     portEXIT_CRITICAL(&lock);
-    if (active) {
-        // Also probe without an IRQ: a finger held through wake must not start a gesture.
+    // One probe on entry also excludes fingers held across blanking or wake.
+    if (next != TouchMode::blocked)
         deviceRequestTouchProbe();
-    } else {
+    if (next != TouchMode::active) {
         state.sample(false, false, 0, 0, coreRuntimeGeneration(),
             uint64_t(esp_timer_get_time() / 1000), post, nullptr);
     }

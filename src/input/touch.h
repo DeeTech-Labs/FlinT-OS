@@ -12,7 +12,9 @@ uint64_t touchNextWake();
 // Core-only snapshot for deferring optional work while input is active.
 bool touchBusy();
 // Core task only. On resume the worker must observe a release before accepting a tap.
-void touchSetScreenActive(bool active);
+enum class TouchMode { active, wakeOnly, blocked };
+void touchSetMode(TouchMode mode);
+bool touchTakeDoubleTap();
 // Core publishes the runtime selected by tick before painting the first frame.
 void touchPublishGeneration();
 struct TouchQueueStats {

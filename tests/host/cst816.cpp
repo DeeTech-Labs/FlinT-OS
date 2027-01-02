@@ -90,8 +90,8 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t, const uint8_t *da
         }
         if (blankDuringRead) {
             blankDuringRead = false;
-            touchSetScreenActive(false);
-            touchSetScreenActive(true);
+            touchSetMode(TouchMode::blocked);
+            touchSetMode(TouchMode::active);
         }
         if (drainDuringRead) {
             drainDuringRead = false;
@@ -149,7 +149,10 @@ void deviceHardwareWakeFromIsr() {
 void deviceRequestTouchProbe() {
     irqPending = true;
 }
-void coreWake(uint32_t) {}
+unsigned coreNotifications{};
+void coreWake(uint32_t) {
+    ++coreNotifications;
+}
 uint64_t coreRuntimeGeneration() {
     return generation;
 }
@@ -339,7 +342,7 @@ static void checkBlanking(Reports &report) {
     events.clear();
     report(down);
     report(idle); // Both queued before the display went dark.
-    touchSetScreenActive(false);
+    touchSetMode(TouchMode::blocked);
     touchMaintain();
     CHECK(events.empty());
     const auto before = reports, notified = notifications;
@@ -349,7 +352,7 @@ static void checkBlanking(Reports &report) {
         report.at += 16;
     }
     CHECK(reports == before && notifications == notified && touchWorkerNextWake() == UINT64_MAX);
-    touchSetScreenActive(true);
+    touchSetMode(TouchMode::active);
     CHECK(irqPending);
     report(down);
     report(moved);
@@ -359,12 +362,12 @@ static void checkBlanking(Reports &report) {
     report(down);
     touchMaintain();
     CHECK(events.size() == 1 && events.back().kind == InputKind::touch_down);
-    touchSetScreenActive(false);
+    touchSetMode(TouchMode::blocked);
     CHECK(events.size() == 2 && events.back().kind == InputKind::touch_cancel);
     serviceTouch(report.at);
     report.at += 16;
     CHECK(touchWorkerNextWake() == UINT64_MAX);
-    touchSetScreenActive(true);
+    touchSetMode(TouchMode::active);
     report(idle);
     touchMaintain();
     CHECK(!touchBusy() && events.size() == 2);
@@ -396,6 +399,130 @@ static void startRetry(uint64_t at) {
     CHECK(touchWorkerNextWake() == at + 10);
     serviceTouch(at + 10);
     CHECK(touchWorkerNextWake() == at + 210);
+}
+
+static void checkDoubleTap(Reports &report) {
+    events.clear();
+    touchSetMode(TouchMode::wakeOnly);
+    const auto initial = coreNotifications;
+    report(down); // Already held at shutdown: require release before arming.
+    CHECK(touchWorkerNextWake() == UINT64_MAX);
+    report(idle);
+    const auto tap = [&](unsigned duration = 32, unsigned offset = 0) {
+        auto point = down;
+        point[2] += offset;
+        for (unsigned ms = 0; ms < duration; ms += 16)
+            report(point);
+        report(idle);
+        CHECK(touchWorkerNextWake() == UINT64_MAX);
+    };
+    tap();
+    CHECK(!touchTakeDoubleTap() && coreNotifications == initial);
+    const auto count = reports;
+    report.at += 60000;
+    serviceTouch(report.at);
+    CHECK(reports == count && touchWorkerNextWake() == UINT64_MAX);
+
+    const auto pair = [&](unsigned duration, unsigned gap, unsigned offset, bool expected) {
+        report.at += 500;
+        const auto before = coreNotifications;
+        tap(duration);
+        report.at += gap - 16;
+        tap(32, offset);
+        CHECK(touchTakeDoubleTap() == expected && !touchTakeDoubleTap());
+        CHECK(coreNotifications == before + unsigned(expected));
+        touchMaintain();
+        CHECK(events.empty());
+    };
+    pair(16, 80, 0, false);
+    pair(32, 48, 24, true);
+    pair(192, 320, 0, true);
+    pair(208, 100, 0, false);
+    pair(32, 47, 0, false);
+    pair(32, 321, 0, false);
+    pair(32, 80, 25, false);
+    for (unsigned distance : {8, 9}) {
+        report.at += 500;
+        report(down);
+        auto point = down;
+        point[2] += distance;
+        report(point);
+        report(down);
+        report(idle);
+        report.at += 64;
+        tap();
+        CHECK(touchTakeDoubleTap() == (distance == 8));
+    }
+
+    // A swipe back to the origin, a lost sample or an invalid contact cancels the pair.
+    auto farRelease = moved;
+    farRelease[1] = 0x40;
+    for (auto bad : {moved, invalid, down, farRelease}) {
+        report.at += 500;
+        tap();
+        report.at += 64;
+        report(down);
+        if (bad == down)
+            report.at += 40;
+        report(down);
+        report(bad);
+        report(down);
+        report(idle);
+        CHECK(!touchTakeDoubleTap());
+    }
+    report.at += 500;
+    for (int i = 0; i < 14; ++i)
+        report(down);
+    CHECK(touchWorkerNextWake() == UINT64_MAX);
+    report(idle);
+
+    // A PWR wake between contacts or before the owner drains a completed pair.
+    for (bool complete : {false, true}) {
+        tap();
+        if (complete) {
+            report.at += 64;
+            tap();
+        }
+        touchSetMode(TouchMode::blocked);
+        CHECK(!touchTakeDoubleTap());
+        touchSetMode(TouchMode::active);
+        report(down);
+        report(moved);
+        report(idle);
+        touchMaintain();
+        CHECK(events.empty());
+        touchSetMode(TouchMode::wakeOnly);
+        report(idle);
+        tap();
+        CHECK(!touchTakeDoubleTap());
+        report.at += 500;
+    }
+
+    // Reset while waiting for the second tap. The first report after reset is a probe.
+    tap();
+    report.at += 64;
+    failAt = operation + 1;
+    const auto failure = report.at;
+    report(down);
+    startRetry(failure + 1000);
+    report.at = failure + 1210;
+    report(idle);
+    tap();
+    CHECK(!touchTakeDoubleTap());
+    report.at += 64;
+    report(down);
+    report(down);
+    blankDuringRead = true;
+    report(idle);
+    CHECK(!touchTakeDoubleTap());
+    report(down);
+    report(idle);
+    touchMaintain();
+    CHECK(events.empty() && !touchBusy());
+    tap();
+    touchMaintain();
+    CHECK(events.size() == 2 && events.front().kind == flint::InputKind::touch_down &&
+        events.back().kind == flint::InputKind::touch_up);
 }
 
 static void checkRecovery(Reports report) {
@@ -536,6 +663,7 @@ static void checkFirstGesture() {
     touchMaintain();
     CHECK(!touchBusy() && events.back().kind == InputKind::touch_cancel);
     checkBlanking(report);
+    checkDoubleTap(report);
     checkIrqRate(report.at + 500);
     checkRecovery({report.at + 1000});
 }

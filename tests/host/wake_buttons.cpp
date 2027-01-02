@@ -148,12 +148,12 @@ int main(int argc, char **) {
             events.clear();
         };
 
-        // Only PWR wakes a dark panel. Neither key leaks a hold or release,
+        // Of the two keys only PWR wakes a dark panel. Neither key leaks a hold or release,
         // even if a prompt wakes the panel before debounce completes.
         for (bool pending : {false, true}) {
             CHECK(!render());
             advance(5000);
-            CHECK(!render() && !idle.visible());
+            CHECK(!render() && idle.touchMode() == TouchMode::wakeOnly);
             CHECK(!idle.accepts({InputKind::release, id}));
             CHECK(idle.accepts({InputKind::touch_cancel}));
             if (pending)
@@ -164,11 +164,24 @@ int main(int argc, char **) {
             CHECK(wake == (!pending && id == 1));
             if (!wake)
                 CHECK(render(true));
+            CHECK(idle.touchMode() == TouchMode::blocked);
             present();
+            CHECK(idle.touchMode() == TouchMode::active);
             advance(2000);
             change(false);
             CHECK(events.empty() && !deviceButtonsBusy());
         }
+
+        // A simultaneous double tap and key press share a single wake.
+        CHECK(!render());
+        advance(5000);
+        CHECK(!render() && idle.touchMode() == TouchMode::wakeOnly);
+        change(true);
+        idle.doubleTap();
+        CHECK(render() && idle.touchMode() == TouchMode::blocked);
+        present();
+        change(false);
+        CHECK(!render() && events.empty() && !deviceButtonsBusy());
 
         const auto pressDimmed = [&](bool fail) {
             CHECK(!render());

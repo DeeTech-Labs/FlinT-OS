@@ -33,15 +33,17 @@ static constexpr bool BleSupported = false;
 static std::unique_ptr<flint::Core> core;
 #if FLINT_DISPLAY_IDLE
 static flint::firmware::DisplayIdle displayIdle([] { return core->reducedMotion(); });
-static bool pairingVisible{}, idleAvailable{}, inputActive = true;
+static bool pairingVisible{}, idleAvailable{};
+static TouchMode inputMode = TouchMode::active;
 static void syncDisplayInput() {
-    if (inputActive == displayIdle.visible())
+    const auto next = displayIdle.touchMode();
+    if (inputMode == next)
         return;
-    inputActive = displayIdle.visible();
-    if (inputActive)
+    inputMode = next;
+    if (inputMode == TouchMode::active)
         deviceSyncButtons();
 #if FLINT_HAS_TOUCH
-    touchSetScreenActive(inputActive);
+    touchSetMode(inputMode);
 #endif
 }
 #endif
@@ -405,6 +407,8 @@ void appLoop() {
     bool busy = deviceButtonsBusy();
 #if FLINT_HAS_TOUCH
     busy |= touchBusy();
+    if (inputMode == TouchMode::wakeOnly && touchTakeDoubleTap())
+        displayIdle.doubleTap();
 #endif
     const bool render = displayIdle.render(dirty, core->platform().monotonic(),
         core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging());

@@ -28,7 +28,7 @@ In **Apps → Countdown**, tap 1, 5 or 15 minutes to start immediately. For a cu
 
 Open **Apps → Events** using the notebook icon. The optional **Calendar** example has a separate row with a check mark. Swipe left or right to change months. Tap the month title to return to today. Dots mark dates with events. Entries keep their local date and time across restarts and UTC offset changes. They do not wake the display or sound the buzzer.
 
-To wake a dark Spark display, press and release **PWR**. The app receives no press, hold or release from that first gesture. BOOT and touch do not wake the display. Lift any finger already on the screen before tapping again. A Bluetooth code comparison, alarm or countdown alert wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
+To wake a dark Spark display, tap twice briefly in the same spot or press and release **PWR**. The system consumes both taps or the first PWR press, hold and release. A single tap, swipe or BOOT press leaves the screen off. Lift any finger already on the screen before tapping again. A Bluetooth code comparison, alarm or countdown alert wakes the display automatically, even with sound muted. [How screen timeout works](display.md).
 
 Only `ESP_RST_POWERON` sets `Platform::power_on`. Protected `system.boot/main` animates its mark and restores the selected clock 700 ms after the first scene. Sleep wakeup, software reset, watchdog and brownout skip it. With `reduce_motion=1`, Apps opens on release without moving the clock. The list scrolls without overscroll or inertia and the boot mark appears immediately.
 

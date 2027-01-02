@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Wake the Spark screen with two short taps in the same spot. The watch consumes the wake gesture before resuming app input. PWR also wakes the screen.
 - Measure Spark IMU axis directions in six stationary positions and review device sample intervals offline with [check_imu_poses.py](docs/en/development/testing.md#spark-imu-orientation).
 - Select Balanced, Performance, Economy, Watch only or Night on Spark or in Flare. Brightness limits, background service pauses and reduced motion follow the selected profile. Watch only has a local exit through Quick settings.
 - Check the last confirmed time sync in Settings → Formats or read it from Companion. A failed or late RTC confirmation keeps the previous date. Update the firmware and factory packages together.

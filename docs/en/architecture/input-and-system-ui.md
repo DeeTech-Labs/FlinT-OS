@@ -51,6 +51,9 @@ previous screen or a release on its own cannot trigger a tap. Queue overflow pre
 the remaining reports from the previous generation from crossing this boundary.
 
 The adapter tracks one contact and records the application generation on touch down.
+When the CST816 reports an explicit release with one point, the adapter maps that
+point to screen coordinates just as it does on touch down. With zero contacts it
+uses the last known finger position, so movement between reads may go undetected.
 A stationary finger produces no repeat events. Core cancels the gesture on a read
 error or invalid coordinates. If the queue is full, only `touch_cancel` is retried
 for the original generation. After an application change or a touch error, release

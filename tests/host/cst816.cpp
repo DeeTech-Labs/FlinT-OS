@@ -5,9 +5,11 @@
 #include "hardware/peripherals.h"
 #include "input/touch.h"
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <vector>
 
 #define CHECK(value)                                                                               \
@@ -525,6 +527,92 @@ static void checkDoubleTap(Reports &report) {
         events.back().kind == flint::InputKind::touch_up);
 }
 
+static void checkRelease(Reports &report, const char *temp, const char *factory) {
+    using namespace flint;
+    namespace fs = std::filesystem;
+    const auto path = fs::path(temp) /
+        ("cst816-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(fs::create_directories(path));
+    {
+        Platform platform;
+        platform.monotonic = [&] { return report.at; };
+        platform.system_ui = true;
+        platform.read_only_factory = true;
+        Core core(path.string(), factory, platform);
+        CHECK(core.begin() == Error::ok);
+        core.tick();
+        generation = core.runtime().generation();
+        touchPublishGeneration();
+        events.clear();
+        const auto shows = [&](std::string_view label) {
+            FlintRender::Scene scene;
+            CHECK(core.scene(scene) == Error::ok);
+            return std::string_view(reinterpret_cast<const char *>(scene.data), scene.used)
+                       .find(label) != std::string_view::npos;
+        };
+        const auto flush = [&] {
+            touchMaintain();
+            for (const auto &event : events)
+                CHECK(core.postInput(event) == Error::ok);
+            events.clear();
+            core.tick();
+        };
+        const auto gesture = [&](int16_t x, int16_t y, int16_t endX, int16_t endY) {
+            events.push_back({InputKind::touch_down, 0, generation, x, y, 0, report.at});
+            events.push_back({InputKind::touch_up, 0, generation, endX, endY, 0, report.at});
+            flush();
+        };
+        gesture(142, 10, 150, 90);
+        gesture(210, 80, 60, 80);
+        gesture(188, 130, 188, 130);
+        CHECK(shows("Touch locked"));
+
+        // Spark swaps axes and mirrors logical Y. Raw (59,24) is the leftmost
+        // point on Unlock at (24,180). No move arrives before the final UP.
+        const auto hold = [&] {
+            report({1, 0, 59, 0, 24});
+            flush();
+            for (int i = 1; i < 125; ++i)
+                report({1, 0x80, 59, 0, 24});
+            flush();
+            CHECK(shows("Release"));
+        };
+        hold();
+        report({1, 0x40, 59, 0, 23}); // One pixel outside the button.
+        flush();
+        CHECK(shows("Touch locked"));
+        hold();
+        report({1, 0x40, 50, 0, 24}); // Inside, but more than eight pixels away.
+        flush();
+        CHECK(shows("Touch locked"));
+        hold();
+        report({1, 0x40, 240, 0, 24}); // Invalid raw X cancels instead of unlocking.
+        flush();
+        CHECK(shows("Touch locked"));
+        report(idle);
+        flush();
+        hold();
+        report({1, 0x40, 55, 0, 28}); // Inside, exactly eight pixels away.
+        flush();
+        CHECK(shows("Flashlight"));
+    }
+    fs::remove_all(path);
+
+    // A quick swipe can fit entirely between two reads. Preserve the real endpoint,
+    // including a valid origin, and ignore stale coordinate bytes with zero contacts.
+    for (bool explicitUp : {true, false}) {
+        report(down);
+        const auto at = report.at;
+        report({uint8_t(explicitUp), 0x40, 239, 0, 0});
+        report(idle);
+        touchMaintain();
+        CHECK(events.size() == 2 && events.back().kind == InputKind::touch_up);
+        CHECK(events.back().at == at && events.back().x == (explicitUp ? 0 : 268) &&
+            events.back().y == (explicitUp ? 0 : 120));
+        events.clear();
+    }
+}
+
 static void checkRecovery(Reports report) {
     using flint::InputKind;
     events.clear();
@@ -584,7 +672,7 @@ static void checkRecovery(Reports report) {
     CHECK(operation == before && touchWorkerNextWake() == UINT64_MAX);
 }
 
-static void checkFirstGesture() {
+static void checkFirstGesture(const char *temp, const char *factory) {
     using flint::InputKind;
     contact = {};
     busAvailable = false;
@@ -664,11 +752,13 @@ static void checkFirstGesture() {
     CHECK(!touchBusy() && events.back().kind == InputKind::touch_cancel);
     checkBlanking(report);
     checkDoubleTap(report);
+    checkRelease(report, temp, factory);
     checkIrqRate(report.at + 500);
     checkRecovery({report.at + 1000});
 }
 
-int main() {
+int main(int argc, char **argv) {
+    CHECK(argc == 3);
     const flint::modules::Cst816Config config{.sda = 11, .scl = 10, .reset = 13, .interrupt = 14};
     flint::modules::Cst816 driver;
     flint::modules::TouchSample sample;
@@ -680,8 +770,10 @@ int main() {
     contact = {1, 0x80, 239, 1, 23};
     CHECK(driver.read(sample) == ESP_OK && sample.down && sample.x == 239 && sample.y == 279);
     contact[1] = 0x40;
-    CHECK(driver.read(sample) == ESP_OK && !sample.down);
+    CHECK(driver.read(sample) == ESP_OK && !sample.down && sample.releasePoint && sample.x == 239 &&
+        sample.y == 279);
     contact[0] = 0;
+    CHECK(driver.read(sample) == ESP_OK && !sample.down && !sample.releasePoint);
     contact[1] = 0;
     CHECK(driver.read(sample) == ESP_OK && !sample.down);
     contact[0] = 2;
@@ -721,7 +813,7 @@ int main() {
     auto invalid = config;
     invalid.scl = invalid.sda;
     CHECK(driver.begin(invalid, wake, &wakes) == ESP_ERR_INVALID_ARG);
-    checkFirstGesture();
+    checkFirstGesture(argv[1], argv[2]);
     puts(
         "CST816 raw reports, IRQ dispatch, bounded I2C and partial initialization cleanup: passed");
 }

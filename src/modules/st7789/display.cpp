@@ -3,7 +3,9 @@
 #if FLINT_HAS_BACKLIGHT
 #include "hardware/peripherals.h"
 #endif
-#include "esp_attr.h"
+#ifdef ESP_PLATFORM
+#include "soc/soc.h"
+#endif
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -34,7 +36,7 @@ std::unique_ptr<uint16_t, PixelDeleter> prior;
 // This stays internal and available to recovery even without a framebuffer.
 union DisplayScratch {
     FlintRender::Scene previous;
-    std::array<uint16_t, flint::modules::St7789::MaxTransferPixels> row;
+    alignas(4) std::array<uint16_t, flint::modules::St7789::MaxTransferPixels> row;
 };
 static_assert(Width <= FLINT_FB_MAX_W);
 static_assert(std::is_trivially_copyable_v<FlintRender::Scene>);
@@ -48,7 +50,12 @@ constexpr int stripeRows(int width) {
 }
 constexpr int FullRows = stripeRows(Width);
 static_assert(FullRows > 0);
-DMA_ATTR DisplayScratch scratch{.row = {}};
+// ESP32-S3 maps ordinary BSS to internal DRAM. DMA_ATTR would force
+// this zero-filled stripe into the loadable .dram1 input section.
+#ifdef ESP_PLATFORM
+static_assert(SOC_DRAM_LOW >= SOC_DMA_LOW && SOC_DRAM_HIGH <= SOC_DMA_HIGH);
+#endif
+constinit DisplayScratch scratch{.row = {}};
 bool havePrevious = false;
 bool displayEnabled = false;
 bool recovery{}, lightReady{}, bootFrameReady{};

@@ -70,7 +70,7 @@ Diagnostics report successful Core startup and button interrupt registration in 
 
 The main framebuffer needs 134,400 bytes. The adapter requests PSRAM first and falls back to internal RAM. If the main buffer is in PSRAM, the adapter requests **an additional 134,400 bytes in PSRAM only** at initialization. If the second allocation fails, rendering continues with one buffer and a single window for each dirty region.
 
-The previous scene and the DMA stripe share static internal memory. The adapter reads the previous scene before starting the transfer. The same storage then holds up to 1,680 RGB565 pixels (3,360 bytes). Startup, recovery and full-width updates send six rows per transfer, or 40 pixel writes for a full frame. Narrower windows pack more whole rows into each transfer. Non-final stripes contain an even number of pixels. The final stripe has no padding.
+The previous scene and the DMA stripe share static internal memory. On Spark this buffer resides in `.dram0.bss` with at least four-byte alignment. The system clears it in RAM at startup to save space in the firmware image. The adapter reads the previous scene before starting the transfer. The same storage then holds up to 1,680 RGB565 pixels (3,360 bytes). Startup, recovery and full-width updates send six rows per transfer, or 40 pixel writes for a full frame. Narrower windows pack more whole rows into each transfer. Non-final stripes contain an even number of pixels. The final stripe has no padding.
 
 ## Preparing Apps while idle
 

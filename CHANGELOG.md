@@ -26,6 +26,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
+- Place Spark’s 3,360-byte display buffer in zero-initialized internal RAM to save firmware space. Startup, rendering and Recovery share the same DMA buffer.
 - Use **Display**, **Date & time** and **Power** in Settings on Spark. Bluetooth and Language are available in the main list. Open **Display → Brightness** to compare the saved level with the level confirmed by the driver. Update the firmware and factory image together for `system.settings` v11 and `system.status` v9.
 - Pause Spark’s automatic brightness sampling while the panel is off. Apps and diagnostics retain their own sampling schedules.
 - Countdown now updates individual time fields to reduce Lua memory pressure while the timer runs. Flash the matching factory image to install `system.timer` v2.

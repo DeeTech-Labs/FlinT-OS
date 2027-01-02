@@ -20,6 +20,27 @@ ctest --test-dir platform/build/docs-sdk --output-on-failure -C Debug
 
 Firmware: [build](../getting-started/building.md). Host tests do not validate physical USB/BLE, display, sleep, wakeup or Flash. Run `tools/test_lua_device.py` and `tools/check_install_responsiveness.py` separately; they modify test packages on the connected board.
 
+## Checking flash headroom
+
+CI runs this check after the firmware build. For a local check, pass the ESP-IDF build directory.
+
+```sh
+python3 -B tools/check_flash_headroom.py build
+```
+
+The tool verifies the checksum of `partition_table/partition-table.bin` and reads
+each partition size. For each OTA slot it subtracts the complete length of
+`flint_os.bin`, including headers, alignment and SHA-256. The warning starts at
+10% remaining space to allow time to review the layout while roughly a tenth of
+the slot remains for firmware growth. An exact fit passes with a warning.
+Overflow in either slot, missing files or invalid checked formats return exit code 1.
+
+The build pads `factory.bin` to the partition size. The tool checks its length
+and LittleFS geometry, then counts blocks filled entirely with `0xff` bytes.
+A share of 10% or less triggers a warning. This metric describes the image
+contents. Actual available capacity depends on LittleFS block allocation and
+metadata. The tool does not mount the filesystem.
+
 ## Testing 100 USB Companion sessions
 
 Close Flare and serial monitors. Specify the Spark port and a new JSON path.

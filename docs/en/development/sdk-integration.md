@@ -12,6 +12,8 @@ SDK owns generation: `cmake/FlintGenerate.cmake` creates registries and packages
 
 When updating the SDK, stage the revision with `git add platform`. Run `python3 tools/check_docs.py --sync-sdk-links`, review the changes to the README and guides, and stage the updated documents in the same commit. Without this flag the checker only reads files.
 
+Examples in backtick or tilde fences are preserved. The checker skips links and headings inside those blocks. It respects up to three leading spaces and the length of the opening fence.
+
 IgniteSDK `c9ff0ab` generates 14 factory packages for Spark. The 192 KiB `factory` partition must fit the packages and LittleFS metadata. With Lua and the Spark background policy, the stock Apps list has six entries. Only `system.calendar/main` appears as **Events**. The day, editor and keyboard views open within the app. Events are saved to the package’s private file in `storage`. Each view fits the same 48 KiB internal memory and 4096-instruction limits. The `display_settings` host test opens Events from Apps, saves an entry and checks that the display stays off at its scheduled time.
 
 On another machine, initialize the pinned SDK with `git submodule update --init --recursive`. Flare pins its SDK independently; when developing the two together, check each pin and the shared contract. See [testing instructions](testing.md); keep local results in `temp/` and the task report.

@@ -11,11 +11,29 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK_BLOB = "https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/"
-FENCE = re.compile(r"^```.*?^```[^\n]*", re.MULTILINE | re.DOTALL)
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 LINK = re.compile(r'\]\(([^\s)]+)(?:\s+"[^"]*")?\)|\b(?:href|src)=["\']([^"\']+)["\']')
 
 
+def outside_fences(text: str) -> str:
+    """Mask fenced blocks without shifting link offsets or joining adjacent lines."""
+    lines = text.splitlines(keepends=True)
+    opening = ""
+    for index, line in enumerate(lines):
+        body = line.rstrip("\r\n")
+        match = FENCE.fullmatch(body)
+        if not opening:
+            if not match or (match[1][0] == "`" and "`" in match[2]):
+                continue
+            opening = match[1]
+        elif match and match[1].startswith(opening) and not match[2].strip(" \t"):
+            opening = ""
+        lines[index] = " " * len(body) + line[len(body):]
+    return "".join(lines)
+
+
 def anchors(text: str) -> set[str]:
+    text = outside_fences(text)
     result = set(re.findall(r'\b(?:id|name)=["\']([^"\']+)["\']', text))
     counts: dict[str, int] = {}
     for heading in re.findall(r"^#{1,6}\s+(.+)$", text, re.MULTILINE):
@@ -39,7 +57,7 @@ def sdk_revision() -> str:
 def sync_links(text: str, pin: str) -> str:
     # Preserve fenced examples, release history and links outside the SDK.
     edits = []
-    for match in LINK.finditer(FENCE.sub(lambda m: " " * len(m[0]), text)):
+    for match in LINK.finditer(outside_fences(text)):
         group = 1 if match[1] else 2
         url = match[group]
         if url.startswith(SDK_BLOB):
@@ -57,13 +75,14 @@ def check(root: Path, pin: str, *, sync: bool = False) -> list[str]:
     documents = sorted(root.glob("*.md")) + sorted((root / "docs").rglob("*.md"))
     for source in documents:
         name = source.relative_to(root)
-        text = source.read_text(encoding="utf-8")
+        # A pin refresh must preserve original line endings, including mixed CRLF/LF.
+        text = source.read_bytes().decode("utf-8")
         if sync and (name == Path("README.md") or name.parts[0] == "docs"):
             updated = sync_links(text, pin)
             if updated != text:
-                source.write_text(updated, encoding="utf-8")
+                source.write_bytes(updated.encode("utf-8"))
                 text = updated
-        for match in LINK.finditer(FENCE.sub("", text)):
+        for match in LINK.finditer(outside_fences(text)):
             url = next(value for value in match.groups() if value is not None)
             parts = urlsplit(url)
             if url.startswith(SDK_BLOB):

@@ -1382,6 +1382,41 @@ void removalTests(const std::filesystem::path &root, const char *factory, bool p
     displayScene(core, scene);
     CHECK(displayVisible() && fs::exists(ref));
 
+    // Pressing PWR on a visible question closes it. The button's release
+    // must not activate the underlying row, even after the menu repaints.
+    confirmation();
+    displayScene(core, scene);
+    CHECK(displayVisible() && !core.frameAcknowledgementPending());
+    {
+        const auto owner = core.runtime().generation();
+        struct PowerInput {
+            Core &core;
+            firmware::DisplayIdle idle{[] { return true; }};
+            unsigned events = 0;
+        } input{core};
+        hardware::ButtonState power;
+        const auto edge = [&](bool down) {
+            power.edge(platform.monotonic());
+            now += 30;
+            power.maintain(
+                down, 1, core.runtime().generation(), platform.monotonic(),
+                [](void *context, InputEvent event) {
+                    auto &input = *static_cast<PowerInput *>(context);
+                    ++input.events;
+                    return input.idle.postInput(input.core, event);
+                },
+                &input);
+            core.tick();
+        };
+        edge(true);
+        CHECK(read().find("Remove package?") == std::string::npos);
+        displayScene(core, scene);
+        now += 60;
+        edge(false);
+        CHECK(core.runtime().generation() == owner);
+        CHECK(input.events == 1 && !power.busy() && fs::exists(ref));
+    }
+
     // The owner processes the setting and touch release before Core::tick.
     // A failed PWM write in that tick must cancel removal before idle.render().
     confirmation();

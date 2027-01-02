@@ -35,8 +35,8 @@ public:
     Error postInput(Core &core, const InputEvent &event) {
         const bool accepted = accepts(event);
         if (event.kind == InputKind::press && event.value == 1) {
-            // A wake or repaint cancels a pending unlock hold. Only a visible
-            // normal frame allows PWR to unlock on the owner's next tick.
+            // An off-screen press is reserved for wake. For a visible card or
+            // touch guard, suppress the whole click, including hold and release.
             const bool active = visible() && displayVisible() && !displayInRecovery();
             if (core.consumePowerButton(active ? DisplayState::active : DisplayState::off))
                 return Error::cancelled;

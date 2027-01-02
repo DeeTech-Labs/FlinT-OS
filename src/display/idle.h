@@ -15,6 +15,10 @@ public:
     bool visible() const {
         return !off_ && !refresh_;
     }
+    // Keep normal scheduling during a fade, a failed shutdown and a full-frame retry.
+    DisplayState schedulingState() const {
+        return off_ ? DisplayState::off : DisplayState::active;
+    }
     uint64_t nextWake() const {
         return std::min(deadline_, faultOffAt_);
     }

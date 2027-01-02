@@ -343,11 +343,14 @@ static bool inputPending() {
 #endif
 void appLoop() {
     const auto at = core->platform().monotonic();
-    auto deadline = std::min({core->nextWake(), bleLinkNextWake(), usbLinkNextWake(),
-        touchNextWake(), deviceHardwareNextWake()});
 #if FLINT_DISPLAY_IDLE
-    deadline = std::min(deadline, displayIdle.nextWake());
+    const auto coreDeadline =
+        std::min(core->nextWake(displayIdle.schedulingState()), displayIdle.nextWake());
+#else
+    const auto coreDeadline = core->nextWake();
 #endif
+    const auto deadline = std::min({coreDeadline, bleLinkNextWake(), usbLinkNextWake(),
+        touchNextWake(), deviceHardwareNextWake()});
 #if FLINT_HAS_TOUCH
     // One preparation per idle pass. The preview needs a longer window than one icon.
     constexpr uint64_t iconIdleMs = 32, previewIdleMs = 64;

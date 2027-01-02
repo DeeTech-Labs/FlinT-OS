@@ -456,6 +456,7 @@ void idleTests(flint::Core &core, FlintRender::Canvas &canvas,
         const auto failedAt = idle.nextWake() + 2000;
         CHECK(idle.render(false, failedAt, 5, true, false, false));
         CHECK(!hasCommand(0x28));
+        CHECK(idle.schedulingState() == flint::DisplayState::active);
         s.failTransfer = 0;
         s.failBacklight = false;
         displayScene(core, scene);
@@ -767,6 +768,7 @@ void settingsTests(const char *temp, const char *factory) {
 #ifdef FLINT_ENABLE_LUA
         // Drive the real editor, scheduler and display with a muted one-shot alarm.
         set("audio_muted", "1");
+        set("show_seconds", "1");
         set("utc_offset", "180");
         Writer time;
         time.n(1793591990, 8); // 06:59:50 local, ten seconds before the editor default.
@@ -792,11 +794,14 @@ void settingsTests(const char *temp, const char *factory) {
         now += 5000;
         core.tick();
         CHECK(!idle.render(false, now, 5, true, false, false));
-        CHECK(!idle.visible() && !s.light);
+        CHECK(!idle.visible() && !s.light && idle.schedulingState() == DisplayState::off);
+        CHECK(core.nextWake() == now + 1000);
+        CHECK(core.nextWake(idle.schedulingState()) == now + 5000);
         now += 5000;
         const bool dirty = core.tick();
         CHECK(core.alarmRinging());
         CHECK(idle.render(dirty, now, 5, true, false, core.alarmRinging()));
+        CHECK(!idle.visible() && idle.schedulingState() == DisplayState::active);
         CHECK(core.scene(scene) == Error::ok);
         clearTransfers();
         displayScene(core, scene);
@@ -827,7 +832,7 @@ void settingsTests(const char *temp, const char *factory) {
         CHECK(!idle.visible() && !s.light);
         now = deadline - 1;
         core.tick();
-        CHECK(!core.alarmRinging() && core.nextWake() == deadline);
+        CHECK(!core.alarmRinging() && core.nextWake(idle.schedulingState()) == deadline);
         CHECK(!idle.render(false, now, 5, true, false, false));
         now = deadline;
         const bool countdownDirty = core.tick();
@@ -937,6 +942,25 @@ void settingsTests(const char *temp, const char *factory) {
         core.tick();
         checkLastPage();
         CHECK(!idle.visible() && !s.light && s.pixelWrites == 0);
+
+        // Wake the stock face within the same minute, while its seconds binding is cached.
+        CHECK(core.launch("system.clock", "main") == Error::ok);
+        core.tick();
+        CHECK(core.scene(scene) == Error::ok);
+        const auto clockText = [&] {
+            return std::string_view(reinterpret_cast<const char *>(scene.data), scene.used);
+        };
+        CHECK(clockText().find("09:00:00") != std::string_view::npos);
+        CHECK(core.nextWake(idle.schedulingState()) > now + 7000);
+        now += 7000;
+        CHECK(!idle.accepts({InputKind::press, 1}));
+        CHECK(idle.render(core.tick(), now, 5, true, false, false));
+        CHECK(core.scene(scene) == Error::ok &&
+            clockText().find("09:00:07") != std::string_view::npos);
+        clearTransfers();
+        displayScene(core, scene);
+        idle.presented(now);
+        CHECK(idle.visible() && s.light == 73 && s.pixelBytes == 280 * 240 * 2);
 #endif
         set("power_profile", "night");
         set("brightness_manual", "10");

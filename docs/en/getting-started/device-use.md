@@ -122,6 +122,17 @@ If Bluetooth is off, turn it back on in **Settings → Bluetooth** on Spark. To 
 from Flare, connect the watch over USB and open **My watch → Watch settings → Bluetooth availability**.
 Starting Companion does not enable the radio automatically.
 
+## Starting Spark in safe mode
+
+1. Hold **PWR** and briefly press **RST**. You can also hold **PWR** while powering on.
+2. When “Safe mode?” appears, release **PWR**.
+3. Within five seconds of the prompt appearing, briefly press and release **PWR** again. Aim for a quarter of a second.
+
+To cancel, release **PWR** and wait for normal startup. Releasing it once
+or holding it continuously cannot confirm entry. The prompt uses English
+and Russian at 10% brightness. Safe mode lasts until restart. Restart with
+**PWR** released to boot normally.
+
 ## Recovery and firmware
 
 When the watch is connected, open **My watch → Watch settings**, click

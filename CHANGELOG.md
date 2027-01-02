@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Start Spark in safe mode for one session by holding PWR through reset, then releasing and tapping it again at the bilingual prompt.
 - Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
 - Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v8.
 - Install World Clock separately to compare local time with up to three UTC offsets. The app follows time and format changes without reopening.

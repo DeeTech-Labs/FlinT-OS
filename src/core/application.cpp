@@ -132,11 +132,25 @@ void appSetup(bool trustReady) {
     expectBleInitialization = trustReady && BleSupported;
     coreTask = xTaskGetCurrentTaskHandle();
     deviceHardwareBegin();
+#if FLINT_DISPLAY_IDLE
+    const auto startupPower = deviceStartupPower();
+#endif
     displayBegin();
+#if FLINT_DISPLAY_IDLE
+    const bool safeMode = flint::hardware::confirmSafeStart(
+        startupPower, deviceStartupPower, displaySafeStartPrompt,
+        [] { return uint64_t(esp_timer_get_time() / 1000); },
+        [] { vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS(10))); }, displayOff);
+    if (startupPower == flint::hardware::PowerSample::pressed)
+        deviceSyncButtons();
+#endif
     const bool factory = flint::firmware::mountStorageVolume("factory", "/factory", true);
     const bool storage = flint::firmware::mountStorageVolume("storage", "/storage", false);
     const bool usbReady = usbLinkBegin();
     flint::Platform platform;
+#if FLINT_DISPLAY_IDLE
+    platform.safe_mode = safeMode;
+#endif
     platform.require_factory = true;
     platform.read_only_factory = true;
     platform.power_on = esp_reset_reason() == ESP_RST_POWERON;

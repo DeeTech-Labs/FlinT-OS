@@ -102,7 +102,8 @@ all 100 cycles completed. The first failure stops the run, saves the report
 and returns 1.
 
 The report records per-cycle and total durations, opens, acknowledgments and
-completed cycles. When `diagnostics_truncated=1`, absent counters are omitted.
+completed cycles.
+When `diagnostics_truncated=1`, absent counters are omitted.
 At least one of `requests` and `loop_count` is required to check for a possible
 reset. If both are missing the result is inconclusive. A decreasing counter
 or rising error count stops the run. The `requests` count must advance by at
@@ -142,6 +143,26 @@ collects 865 samples at 300-second intervals. Quick mode collects 7 at
 10-second intervals. A delay or interval overrun greater than 10% stops the
 run without a catch-up sample. Exit code 0 means the selected mode completed.
 Only a complete 72-hour run gives `observed_72h=true`.
+
+With `--quick`, each sample includes `activity` alongside `memory`. It records
+available display and BLE states, frame and logic counts, Lua memory use,
+touch, worker and I²C statistics, and USB wakes. When `diagnostics_truncated=1`,
+the firmware omitted some fields. A missing key means the value is unknown.
+Measured zeros are explicit.
+
+`core_wait_timeouts` counts waits by the main Core task that expired before
+a notification arrived. It includes zero-tick checks when a deadline is
+already due. Any successful notification, even with zero bits set, ends
+the wait without increasing the counter. A watch face with a one-second
+timer can increase this count while the screen is off. Use `usb_rx_wakes`
+to track wakeups with a USB receive notification.
+
+For a comparison, run the `--quick` command twice on the same firmware with
+different output filenames. Keep the screen off for the first minute. In
+the second run, press PWR once after the first sample and let the screen
+time out. Compare `internal_free_bytes` and `internal_largest_bytes` at
+`display_state=off`. Compare the increases in `display_frames` and
+`hardware_worker_loops` over each run. A brief wake can fall between samples.
 
 The tool writes each sample immediately as JSON Lines. The final `summary`
 includes acknowledgments, gaps, duration and memory changes. Internal heap

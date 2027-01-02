@@ -47,7 +47,9 @@ class EnduranceTests(unittest.TestCase):
         return report
 
     def test_full_schedule_and_memory(self):
+        self.change = lambda i, c: c.diagnostics.return_value.update(display_state="on")
         report = self.observe(quick=False)
+        self.assertTrue(all("activity" not in row for row in self.records))
         self.assertTrue(report["observed_72h"])
         self.assertEqual(report["seconds"], 259200)
         self.assertEqual(report["completed"], 865)
@@ -68,6 +70,41 @@ class EnduranceTests(unittest.TestCase):
         self.assertFalse(report["observed_72h"])
         self.assertEqual(report["completed"], 7)
         self.assertEqual(report["seconds"], 60)
+
+    def test_quick_activity(self):
+        idle = dict(display_state="off", display_frames=101, ble_state="advertising",
+                    lua_used_bytes=0, touch_overflows=0, hardware_worker_loops=664,
+                    core_wait_timeouts=0)
+
+        def change(index, client):
+            values = client.diagnostics.return_value
+            values.update(serial_number="private-serial", logic_package="private-package",
+                          usb_read_empty_wakes=91)
+            if index == 0:
+                values.update(idle)
+            elif index == 1:
+                values.update(display_state="on", display_frames=102, ble_state="connected")
+        self.change = change
+        self.assertTrue(self.observe()["complete"])
+        self.assertEqual(self.records[1]["activity"], idle)
+        self.assertEqual(self.records[2]["activity"],
+                         dict(display_state="on", display_frames=102, ble_state="connected"))
+        self.assertEqual(self.records[3]["activity"], {})
+        self.assertEqual(self.records[3]["diagnostics_truncated"], 1)
+        self.assertTrue(all(c.diagnostics.call_count == 1 for c in self.clients))
+
+    def test_invalid_activity_is_rejected_and_redacted(self):
+        for key, value in (("display_state", "private-text"), ("ble_state", "private-name"),
+                           ("ble_state", 0), ("display_frames", True), ("touch_max_us", -1),
+                           ("lua_peak_bytes", "0"), ("logic_count", 2**64),
+                           ("core_wait_timeouts", False)):
+            with self.subTest(key=key, value=value):
+                self.setUp()
+                self.change = lambda i, c: c.diagnostics.return_value.update({key: value})
+                report = self.observe()
+                self.assertFalse(report["complete"])
+                self.assertEqual(report["acknowledged"], 1)
+                self.assertEqual(self.records[1]["failures"][0]["reason"], f"invalid {key}")
 
     def test_duration_excludes_first_probe(self):
         def delay(index, client):

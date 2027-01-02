@@ -1,4 +1,5 @@
 #include "core/bridge.h"
+#include "core/wait.h"
 #include "driver/usb_serial_jtag_select.h"
 #include "esp_freertos_hooks.h"
 #include "freertos/task.h"
@@ -18,6 +19,8 @@ namespace {
 bool connected = true, backpressure = false;
 unsigned requests{}, disconnects{}, installs{}, uninstalls{}, wakes{};
 unsigned failedInstalls{};
+TickType_t waited{};
+bool zeroBitNotification{};
 esp_err_t installFailure = ESP_ERR_NO_MEM;
 uint64_t sessionId{}, lastSession{};
 size_t rxCapacity{};
@@ -59,6 +62,14 @@ void replug() {
     usbLinkMaintain();
 }
 } // namespace
+BaseType_t xTaskNotifyWait(
+    uint32_t clearEntry, uint32_t clearExit, uint32_t *bits, TickType_t ticks) {
+    CHECK(clearEntry == 0 && clearExit == UINT32_MAX);
+    waited = ticks;
+    *bits = wakes;
+    wakes = 0;
+    return *bits || zeroBitNotification ? pdTRUE : pdFALSE;
+}
 TaskHandle_t xTaskGetCurrentTaskHandle() {
     return reinterpret_cast<void *>(1);
 }
@@ -165,8 +176,24 @@ int main() {
         for (int i = 0; i < 100; ++i)
             tickHook();
         CHECK(wakes == 0); // Inactive link does not wake its owner.
+        using flint::firmware::waitForCoreNotification;
+        uint64_t timeouts{};
+        const auto timed = waitForCoreNotification(100, 111, timeouts);
+        CHECK(timed.reason == 0 && timed.waitTicks == 2 && waited == 2 && timeouts == 1);
+        const auto due = waitForCoreNotification(100, 100, timeouts);
+        CHECK(due.reason == 0 && due.waitTicks == 0 && waited == 0 && timeouts == 2);
+        const auto distant = waitForCoreNotification(0, UINT64_MAX - 1, timeouts);
+        CHECK(distant.reason == 0 && distant.waitTicks == portMAX_DELAY - 1 &&
+            waited == distant.waitTicks && timeouts == 3);
+        zeroBitNotification = true;
+        const auto signalled = waitForCoreNotification(100, UINT64_MAX, timeouts);
+        CHECK(signalled.reason == 0 && signalled.waitTicks == portMAX_DELAY &&
+            waited == signalled.waitTicks && timeouts == 3);
+        zeroBitNotification = false;
         backpressure = true;
         feed({flint::Method::info, 1, false, {}});
+        const auto [reason, waitTicks] = waitForCoreNotification(100, 99, timeouts);
+        CHECK(reason == CoreWakeUsbRx && waitTicks == 0 && waited == 0 && timeouts == 3);
         feed({flint::Method::info, 2, false, {}});
         usbLinkMaintain();
         CHECK(requests == 1 && outgoing.empty());

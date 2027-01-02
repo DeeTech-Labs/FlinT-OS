@@ -178,18 +178,22 @@ int main() {
         CHECK(wakes == 0); // Inactive link does not wake its owner.
         using flint::firmware::waitForCoreNotification;
         uint64_t timeouts{};
-        CHECK(waitForCoreNotification(100, 111, timeouts) == 0);
-        CHECK(waited == 2 && timeouts == 1);
-        CHECK(waitForCoreNotification(100, 100, timeouts) == 0);
-        CHECK(waited == 0 && timeouts == 2);
+        const auto timed = waitForCoreNotification(100, 111, timeouts);
+        CHECK(timed.reason == 0 && timed.waitTicks == 2 && waited == 2 && timeouts == 1);
+        const auto due = waitForCoreNotification(100, 100, timeouts);
+        CHECK(due.reason == 0 && due.waitTicks == 0 && waited == 0 && timeouts == 2);
+        const auto distant = waitForCoreNotification(0, UINT64_MAX - 1, timeouts);
+        CHECK(distant.reason == 0 && distant.waitTicks == portMAX_DELAY - 1 &&
+            waited == distant.waitTicks && timeouts == 3);
         zeroBitNotification = true;
-        CHECK(waitForCoreNotification(100, UINT64_MAX, timeouts) == 0);
-        CHECK(waited == portMAX_DELAY && timeouts == 2);
+        const auto signalled = waitForCoreNotification(100, UINT64_MAX, timeouts);
+        CHECK(signalled.reason == 0 && signalled.waitTicks == portMAX_DELAY &&
+            waited == signalled.waitTicks && timeouts == 3);
         zeroBitNotification = false;
         backpressure = true;
         feed({flint::Method::info, 1, false, {}});
-        CHECK(waitForCoreNotification(100, 99, timeouts) == CoreWakeUsbRx);
-        CHECK(waited == 0 && timeouts == 2);
+        const auto [reason, waitTicks] = waitForCoreNotification(100, 99, timeouts);
+        CHECK(reason == CoreWakeUsbRx && waitTicks == 0 && waited == 0 && timeouts == 3);
         feed({flint::Method::info, 2, false, {}});
         usbLinkMaintain();
         CHECK(requests == 1 && outgoing.empty());

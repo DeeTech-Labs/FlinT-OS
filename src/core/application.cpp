@@ -383,7 +383,7 @@ void appLoop() {
         return;
     }
 #endif
-    const auto reason =
+    const auto [reason, waitTicks] =
         flint::firmware::waitForCoreNotification(at, deadline, counters.waitTimeouts);
     ++counters.loops;
     if (reason & CoreWakeUsbRx)

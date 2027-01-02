@@ -206,6 +206,19 @@ int main() {
         connected = true;
         tickHook();
         CHECK(disconnects == 0);
+        flint::Values glitch;
+        usbLinkDiagnostics(glitch);
+        CHECK(glitch.at("usb_sof_glitches") == "1" && glitch.at("usb_disconnects") == "0");
+        connected = false;
+        tickHook();
+        usbTestClock += 19999;
+        tickHook();
+        connected = true;
+        tickHook();
+        usbLinkMaintain();
+        usbLinkDiagnostics(glitch);
+        CHECK(glitch.at("usb_sof_glitches") == "2" && glitch.at("usb_disconnects") == "0");
+        CHECK(disconnects == 0 && uninstalls == 0);
         connected = false;
         tickHook();
         usbTestClock += 19999;
@@ -218,6 +231,8 @@ int main() {
         CHECK(disconnects == 1 && uninstalls == 1);
         flint::Values disconnectedMemory;
         usbLinkDiagnostics(disconnectedMemory);
+        CHECK(disconnectedMemory.at("usb_disconnects") == "1");
+        CHECK(disconnectedMemory.at("usb_sof_glitches") == "2");
         const auto disconnectedRx = std::stoul(disconnectedMemory.at("usb_parser_capacity_bytes"));
         const auto disconnectedTx = std::stoul(disconnectedMemory.at("usb_tx_frame_capacity_bytes"));
         std::printf("USB adapter capacity after full-size frame (RX/TX): %lu/%lu -> %lu/%lu\n",
@@ -282,6 +297,27 @@ int main() {
         parser.reset();
         parser.feed(outgoing, [&](flint::Frame frame) { frames.push_back(std::move(frame)); });
         CHECK(frames.size() == 2 && frames[0].id == 13 && frames[1].id == 14);
+
+        // The owner can miss both edges while busy. Count each confirmed disconnect
+        // even if both reconnects happen before the next maintenance pass.
+        const auto before = disconnects;
+        flint::Values rapid;
+        for (unsigned i = 0; i < 2; ++i) {
+            connected = false;
+            tickHook();
+            usbTestClock += 20000;
+            tickHook();
+            tickHook(); // Still absent, no new transition.
+            connected = true;
+            tickHook();
+            usbLinkDiagnostics(rapid);
+            CHECK(rapid.at("usb_disconnects") == std::to_string(i + 2));
+        }
+        usbLinkMaintain();
+        CHECK(disconnects == before + 1);
+        usbLinkDiagnostics(rapid);
+        CHECK(rapid.at("usb_disconnects") == "3");
+        CHECK(rapid.at("usb_sof_glitches") == "2");
 
         // If a transient shortage prevents driver allocation, a cable cycle is not required.
         unplug();

@@ -78,6 +78,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Count confirmed USB disconnects even when Spark reconnects before the main task runs. Brief SOF lapses remain a separate diagnostic.
 - Preserve SDK link examples inside block quotes and lists during documentation checks and updates. The host checker and tooling tests now use CommonMark. Install their dependency with `python3 -m pip install -r tools/requirements-docs.txt`.
 - Keep literal links and line endings in Markdown code fences intact when synchronizing SDK links. The checker ignores example links, headings and HTML anchors in backtick and tilde fences.
 - Open the Events guides and other SDK documentation at the pinned revision on GitHub. Check the destinations and anchors locally even when the submodule is initialized.

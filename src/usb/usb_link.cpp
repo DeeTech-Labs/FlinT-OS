@@ -16,21 +16,23 @@ constexpr uint64_t ReconnectDelayMs = 100;
 TaskHandle_t owner{};
 bool ready{};
 bool driverReady{};
-unsigned reconnectAtMstemptsLeft{};
+unsigned reconnectAttemptsLeft{};
 uint64_t reconnectAtMs = UINT64_MAX;
 portMUX_TYPE connectionLock = portMUX_INITIALIZER_UNLOCKED;
 bool connected{};
 uint32_t connectionGeneration{}, sofGlitches{};
+uint64_t disconnects{};
 bool disconnectPending{};
 int64_t disconnectSince{};
 struct ConnectionState {
     bool connected;
     uint32_t generation;
     uint32_t glitches;
+    uint64_t disconnects;
 };
 ConnectionState connectionState() {
     portENTER_CRITICAL(&connectionLock);
-    const ConnectionState result{connected, connectionGeneration, sofGlitches};
+    const ConnectionState result{connected, connectionGeneration, sofGlitches, disconnects};
     portEXIT_CRITICAL(&connectionLock);
     return result;
 }
@@ -40,7 +42,7 @@ flint::FrameParser parser;
 flint::Bytes tx;
 size_t txOffset{}, rxOffset{}, rxSize{};
 std::array<uint8_t, 256> rx{};
-uint64_t rxBytes{}, txBytes{}, disconnects{}, txErrors{};
+uint64_t rxBytes{}, txBytes{}, txErrors{};
 esp_err_t initError{};
 
 void IRAM_ATTR notifyFromIsr(uint32_t reason, int *woken) {
@@ -75,6 +77,9 @@ void IRAM_ATTR connectionTick() {
     }
     const bool changed = current != connected;
     if (changed) {
+        // The owner may see only the final state after a rapid reconnect.
+        if (!current && disconnects != UINT64_MAX)
+            ++disconnects;
         connected = current;
         ++connectionGeneration;
     }
@@ -135,22 +140,20 @@ void usbLinkMaintain() {
             initError = usb_serial_jtag_driver_uninstall();
             driverReady = false;
         }
-        reconnectAtMstemptsLeft = link.connected ? ReconnectAttempts : 0;
+        reconnectAttemptsLeft = link.connected ? ReconnectAttempts : 0;
         reconnectAtMs = link.connected ? 0 : UINT64_MAX;
-        if (!link.connected)
-            ++disconnects;
     }
     if (!link.connected)
         return;
     if (!driverReady) {
         if (reconnectAtMs == UINT64_MAX || uint64_t(esp_timer_get_time() / 1000) < reconnectAtMs)
             return;
-        --reconnectAtMstemptsLeft;
+        --reconnectAttemptsLeft;
         reconnectAtMs = UINT64_MAX;
         if (!installDriver()) {
             // Another task can temporarily consume or fragment the heap while USB is
             // unplugged. Retry only that recoverable error, not permanent driver errors.
-            if (initError == ESP_ERR_NO_MEM && reconnectAtMstemptsLeft)
+            if (initError == ESP_ERR_NO_MEM && reconnectAttemptsLeft)
                 reconnectAtMs = uint64_t(esp_timer_get_time() / 1000) + ReconnectDelayMs;
             return;
         }
@@ -219,8 +222,9 @@ void usbLinkDiagnostics(flint::Values &values) {
     values["usb_rx_bytes"] = std::to_string(rxBytes);
     values["usb_tx_bytes"] = std::to_string(txBytes);
     values["usb_tx_errors"] = std::to_string(txErrors);
-    values["usb_disconnects"] = std::to_string(disconnects);
-    values["usb_sof_glitches"] = std::to_string(connectionState().glitches);
+    const auto link = connectionState();
+    values["usb_disconnects"] = std::to_string(link.disconnects);
+    values["usb_sof_glitches"] = std::to_string(link.glitches);
     values["usb_parser_capacity_bytes"] = std::to_string(parser.bufferCapacity());
     values["usb_tx_frame_capacity_bytes"] = std::to_string(tx.capacity());
     values["usb_rx_capacity_bytes"] = std::to_string(((flint::MaxPayload + 40 + 63) / 64) * 64);

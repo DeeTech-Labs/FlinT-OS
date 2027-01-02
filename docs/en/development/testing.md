@@ -84,6 +84,13 @@ rising error or USB disconnect count, or insufficient growth in `requests` stops
 A reset between samples can escape detection if counters recover. Diagnostics
 provide no dedicated restart counter.
 
+`usb_disconnects` counts each confirmed transition to the disconnected state.
+The tick hook records it after 20 ms of observed absence, even if the link
+returns before the main task runs again. `usb_sof_glitches` counts brief
+lapses in the start-of-frame (SOF) signal that clear before a disconnect
+is confirmed. An increase alone does not imply a lost request. Closing
+a session with `session_close` does not count as a physical disconnect.
+
 Timing starts after the first successful session. On Linux the tool uses
 `CLOCK_BOOTTIME` to include time spent in suspend. On systems without it,
 the monotonic clock may pause during suspend. Keep the host awake. The full run

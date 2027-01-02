@@ -51,6 +51,45 @@ class SdkGuideLinks(unittest.TestCase):
         self.assertEqual(docs.check(self.root, PIN, sync=True), [])
         self.assertEqual(self.guide.read_text(encoding="utf-8"), before.replace(old, new, 1))
 
+    def test_sync_preserves_literal_fences_byte_for_byte(self):
+        old = f"{REPO}{'b' * 40}/docs/ru/SYSTEM-CALENDAR.md#события"
+        real = f"[События]({old})"
+        for marker in ("`", "~"):
+            for indent in range(4):
+                with self.subTest(marker=marker, indent=indent):
+                    fence = " " * indent + marker * 3
+                    example = (f"{fence}md\r\n{real}\r\n<img src=\"{old}\">\r\n"
+                               f"[literal](missing.md)\r\n{fence}\r\n")
+                    self.guide.write_bytes((example + real).encode())
+                    self.assertEqual(len(docs.check(self.root, PIN)), 1)
+                    self.assertEqual(docs.check(self.root, PIN, sync=True), [])
+                    expected = example + real.replace("b" * 40, PIN)
+                    self.assertEqual(self.guide.read_bytes(), expected.encode())
+                    self.assertEqual(docs.check(self.root, PIN), [])
+
+    def test_only_a_matching_fence_closes_the_example(self):
+        for marker, other in (("`", "~"), ("~", "`")):
+            with self.subTest(marker=marker):
+                example = f" {marker * 4}md\n"
+                for invalid in (marker * 3, other * 5, marker * 4 + "txt", "    " + marker * 4):
+                    example += f"{invalid}\n[literal](missing.md)\n"
+                example += f"   {marker * 5}\t \n"
+                self.guide.write_bytes((example + "[visible](missing.md)\n").encode())
+                self.assertEqual(len(docs.check(self.root, PIN)), 1)
+
+    def test_unclosed_fence_and_invalid_backtick_info(self):
+        self.guide.write_bytes(b"```md`code\n[visible](real.md)\n~~~md\n[literal](fake.md)")
+        errors = docs.check(self.root, PIN)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("real.md", errors[0])
+
+    def test_fenced_headings_and_html_ids_are_not_anchors(self):
+        self.sdk.write_bytes(b"~~~md\n# Hidden\n<div id=\"sample\">\n~~~\n# Public\n")
+        url = f"{REPO}{PIN}/docs/ru/SYSTEM-CALENDAR.md"
+        self.assertTrue(self.verify(url + "#hidden"))
+        self.assertTrue(self.verify(url + "#sample"))
+        self.assertEqual(self.verify(url + "#public"), [])
+
     def test_pinned_events_link_in_both_languages(self):
         pin = docs.sdk_revision()
         for locale in ("ru", "en"):

@@ -33,7 +33,7 @@ class EnduranceTests(unittest.TestCase):
         client.request.return_value = b""
         client.diagnostics.return_value = dict(
             diagnostics_truncated=1, requests=100 + 4 * index, loop_count=200 + index,
-            request_errors=0, internal_free_bytes=40000 - index, psram_free_bytes=60000,
+            request_errors=0, usb_disconnects=3, internal_free_bytes=40000 - index, psram_free_bytes=60000,
             secret="private-data")
         self.change(index, client)
         return client
@@ -87,6 +87,25 @@ class EnduranceTests(unittest.TestCase):
         self.assertEqual(report["completed"], 1)
         self.assertFalse(report["complete"])
 
+    def test_suspend_counts_toward_the_sampling_gap(self):
+        # The host's ordinary monotonic clock stops during this simulated sleep.
+        suspended = 0
+
+        def wait(seconds):
+            nonlocal suspended
+            self.assertEqual(suspended, 0, "a second wait would hide the sampling gap")
+            self.wait(seconds)
+            suspended += 600
+
+        with patch.object(tool, "time") as host:
+            host.monotonic.side_effect = lambda: self.now
+            host.clock_gettime.side_effect = lambda clock_id: self.now + suspended
+            report = tool.run("private-port", self.open, self.output, sleep=wait)
+            host.clock_gettime.assert_called_with(host.CLOCK_BOOTTIME)
+        self.assertEqual(report["failure"], "sampling gap")
+        self.assertEqual(report["completed"], 1)
+        self.assertFalse(report["observed_72h"])
+
     def test_slow_probe_and_interruption(self):
         def slow(index, client):
             self.now += 12
@@ -96,6 +115,20 @@ class EnduranceTests(unittest.TestCase):
         self.setUp()
         self.wait = Mock(side_effect=KeyboardInterrupt)
         self.assertEqual(self.observe()["failure"], "interrupted")
+
+    def test_disconnect_during_gap_in_counter_coverage(self):
+        def interrupted(index, client):
+            values = client.diagnostics.return_value
+            if index == 1:
+                del values["usb_disconnects"]
+            elif index >= 2:
+                values["usb_disconnects"] += 1
+        self.change = interrupted
+        report = self.observe()
+        self.assertEqual(report["completed"], 2)
+        self.assertEqual(report["missing_errors"]["usb_disconnects"], 1)
+        self.assertFalse(report["complete"])
+        self.assertTrue(self.clients[-1].serial.close.called)
 
     def test_rejected_samples(self):
         for change in ({"requests": 1}, {"loop_count": 0}, {"request_errors": 1},

@@ -79,11 +79,13 @@ python3 tools/check_spark_endurance.py --port /dev/ttyACM0 --output temp/spark-7
 Each sample opens a new session, checks `hello`, `info` and `diagnostics`,
 verifies the `session_close` reply and closes the port before waiting.
 The tool checks profile, build, contract and capabilities. A falling counter,
-rising error count or insufficient growth in `requests` stops the run.
+rising error or USB disconnect count, or insufficient growth in `requests` stops the run.
 A reset between samples can escape detection if counters recover. Diagnostics
 provide no dedicated restart counter.
 
-The monotonic clock starts after the first successful session. The full run
+Timing starts after the first successful session. On Linux the tool uses
+`CLOCK_BOOTTIME` to include time spent in suspend. On systems without it,
+the monotonic clock may pause during suspend. Keep the host awake. The full run
 collects 865 samples at 300-second intervals. Quick mode collects 7 at
 10-second intervals. A delay or interval overrun greater than 10% stops the
 run without a catch-up sample. Exit code 0 means the selected mode completed.
@@ -97,7 +99,7 @@ maximum and change from first to last. A change alone cannot establish a leak.
 
 Truncated diagnostics omit missing fields. Continuing requires
 `internal_free_bytes` and at least one of `requests` and `loop_count`.
-`missing_errors` counts missing error readings. Incomplete coverage sets
+`missing_errors` counts missing error and USB disconnect readings. Incomplete coverage sets
 `error_coverage_complete=false`. A run without a summary is incomplete.
 
 ## Installation and rollback over USB

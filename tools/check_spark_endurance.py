@@ -10,7 +10,14 @@ from check_usb_sessions import CheckError, session
 HOURS_72 = 72 * 3600
 MEMORY = tuple(f"{pool}_{metric}_bytes" for pool in ("internal", "psram")
                for metric in ("free", "largest", "minimum"))
-ERRORS = ("request_errors", "usb_tx_errors")
+ERRORS = ("request_errors", "usb_tx_errors", "usb_disconnects")
+
+
+def elapsed_clock():
+    # On Linux CLOCK_MONOTONIC pauses while the host sleeps. Include that gap.
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
 
 
 def observe(values, sample):
@@ -38,7 +45,7 @@ def update_trends(trends, memory):
         stats["change"] = value - stats["first"]
 
 
-def run(port, companion, output, *, quick=False, clock=time.monotonic, sleep=time.sleep):
+def run(port, companion, output, *, quick=False, clock=elapsed_clock, sleep=time.sleep):
     duration, interval = (60, 10) if quick else (HOURS_72, 300)
     tolerance = interval / 10
     target = duration // interval + 1
@@ -68,9 +75,13 @@ def run(port, companion, output, *, quick=False, clock=time.monotonic, sleep=tim
                 report["failure"] = "sampling gap"
                 break
             sample = {"type": "sample", "index": index, "elapsed_seconds": now - start}
+            disconnects = previous.get("usb_disconnects")
             session(port, companion, report, sample, previous, observe=observe)
             finished = clock()
             sample["seconds"] = finished - now
+            if disconnects is not None and previous["usb_disconnects"] > disconnects:
+                sample.setdefault("failures", []).append(
+                    {"stage": "diagnostics", "reason": "USB disconnect counter increased"})
             # The final probe must start at least one full duration after the
             # first probe completed, even if opening the port was slow.
             if index == 0:

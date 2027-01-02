@@ -1539,6 +1539,42 @@ void displayTests() {
     idleTests(core, canvas, expected);
     s.noPsram = true;
     idleTests(core, canvas, expected);
+
+    // Safe start runs before packages and the brightness policy are available.
+    for (bool fallback : {false, true}) {
+        s.noPsram = fallback;
+        displayBegin();
+        clearTransfers();
+        s.backlightLevels.clear();
+        CHECK(displaySafeStartPrompt());
+        CHECK(s.pixelWrites == 40 && s.backlightAtTransfer == s.attempts);
+        CHECK(s.backlightLevels == std::vector<unsigned>{10});
+        CHECK(!displayInRecovery());
+        for (int baseline : {43, 76, 100, 140, 173, 197}) {
+            int count = 0;
+            for (int y = baseline - 18; y <= baseline + 4; ++y)
+                for (int x = 0; x < 280; ++x)
+                    if (s.gram[y * 280 + x] != 0x1082) {
+                        CHECK(x >= 20 && x < 260);
+                        ++count;
+                    }
+            CHECK(count > 80);
+        }
+        CHECK(displayOff());
+        CHECK(displayBrightness(10) == flint::Error::ok);
+        clearTransfers();
+        displayScene(core, scene);
+        CHECK(s.pixelWrites == 40 && displayVisible() && s.light == 10);
+        displayBegin();
+        clearTransfers();
+        s.failTransfer = 9;
+        CHECK(!displaySafeStartPrompt() && !displayVisible());
+        s.failTransfer = 0;
+        displayBegin();
+        s.failBacklight = true;
+        CHECK(!displaySafeStartPrompt() && !displayVisible());
+        s.failBacklight = false;
+    }
 }
 } // namespace
 

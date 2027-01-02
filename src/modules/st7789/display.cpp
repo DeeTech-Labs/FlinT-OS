@@ -501,6 +501,32 @@ bool displayOff() {
     return check(panel.displayOff());
 }
 
+bool displaySafeStartPrompt() {
+    if (!bootFrameReady || displayInRecovery() || !check(panel.setWindow(0, 0, Width, Height)))
+        return false;
+    bootFrameReady = false; // A partial prompt must stay dark on a failed transfer.
+    auto *row = beginRows();
+    for (int y = 0; y < Height; y += FullRows) {
+        const int rows = std::min(FullRows, Height - y);
+        std::fill_n(row, Width * rows, FlintRender::swap(Background));
+        FlintRender::Canvas stripe(row, Width, rows, true);
+        const auto line = [&](int baseline, const char *text, uint16_t color) {
+            stripe.label(Width / 2, baseline - y, reinterpret_cast<const uint8_t *>(text),
+                std::strlen(text), color, FlintRender::Body, true);
+        };
+        line(43, "Safe mode?", Accent);
+        line(76, "Release PWR", RecoveryColor);
+        line(100, "then tap PWR", RecoveryColor);
+        line(140, "Безопасный режим?", Accent);
+        line(173, "Отпустите PWR", RecoveryColor);
+        line(197, "и нажмите ещё раз", RecoveryColor);
+        if (!check(panel.writePixels({row, size_t(Width * rows)})))
+            return false;
+    }
+    bootFrameReady = true;
+    return displayBrightness(10) == flint::Error::ok;
+}
+
 void displayBegin() {
     havePrevious = false;
     displayEnabled = recovery = lightReady = bootFrameReady = false;

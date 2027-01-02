@@ -688,6 +688,13 @@ void deviceRequestTouchProbe() {
 bool devicePowerWakeReady() {
     return buttonsReady;
 }
+flint::hardware::PowerSample deviceStartupPower() {
+    using enum flint::hardware::PowerSample;
+    if (!buttonsReady || !power.ready())
+        return invalid;
+    const auto level = gpio_get_level(gpio_num_t(FLINT_POWER_BUTTON_BUTTON));
+    return level == 0 ? pressed : level == 1 ? released : invalid;
+}
 bool deviceButtonsBusy() {
     return powerState.busy() || bootState.busy() || power.pressed() || power.bootPressed();
 }

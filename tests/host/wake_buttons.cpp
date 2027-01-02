@@ -15,7 +15,7 @@
 
 int64_t buttonClock{};
 namespace {
-bool pressed[2]{}, failIrq{};
+bool pressed[2]{}, failIrq{}, failSample{};
 bool panelOn{true}, dimmed{}, failUndim{};
 uint64_t generation = 7;
 flint::Error nextError{};
@@ -41,6 +41,8 @@ esp_err_t gpio_set_level(int pin, int level) {
 }
 int gpio_get_level(int pin) {
     CHECK(pin == 40 || pin == 0);
+    if (pin == 40 && failSample)
+        return -1;
     return pressed[pin == 0] ? 0 : 1;
 }
 esp_err_t gpio_install_isr_service(int) {
@@ -112,11 +114,72 @@ static void present() {
     deviceSyncButtons();
 }
 
+static void safeStartTests() {
+    const auto run = [](int release, int press, int up, int fault = -1, bool visible = true,
+                         bool hidden = true) {
+        int ms = 0, prompts = 0, hides = 0;
+        pressed[0] = release != 0;
+        const auto initial = deviceStartupPower();
+        const auto result = flint::hardware::confirmSafeStart(
+            initial,
+            [&] {
+                pressed[0] = ms < release || (ms >= press && ms < up);
+                failSample = ms == fault;
+                return deviceStartupPower();
+            },
+            [&] {
+                ++prompts;
+                return visible;
+            },
+            [&] { return uint64_t(ms); }, [&] { ++ms; },
+            [&] {
+                ++hides;
+                return hidden;
+            });
+        CHECK(ms <= 5000 && prompts <= 1);
+        CHECK(hides == (visible ? prompts : 0));
+        if (release <= 0 || !fault)
+            CHECK(!prompts);
+        if (release <= 0 || !visible || !fault)
+            CHECK(!ms);
+        failSample = false;
+        deviceSyncButtons();
+        deviceButtonsInterrupt();
+        advance(30);
+        advance(1000);
+        pressed[0] = false;
+        deviceButtonsInterrupt();
+        advance(30);
+        CHECK(events.empty() && !deviceButtonsBusy());
+        return result;
+    };
+    CHECK(!run(0, 200, 400));
+    CHECK(!run(-1, 200, 400)); // PWR released while the panel started.
+    CHECK(!run(100, 200, 400, -1, true, false));
+    CHECK(!run(5001, 6000, 7000));
+    CHECK(!run(100, 6000, 7000));
+    CHECK(!run(100, 129, 400));
+    CHECK(run(100, 131, 211));
+    CHECK(!run(100, 200, 279));
+    CHECK(run(100, 200, 1000));
+    CHECK(!run(100, 200, 1001));
+    CHECK(run(100, 4800, 4969));
+    CHECK(!run(100, 4800, 4970));
+    CHECK(!run(100, 200, 400, -1, false));
+    for (int fault : {0, 110, 215, 310, 412})
+        CHECK(!run(100, 200, 400, fault));
+    // New calls cannot complete a previous, interrupted gesture.
+    CHECK(!run(100, 4900, 5300));
+    CHECK(!run(100, 6000, 7000));
+    CHECK(run(100, 200, 400));
+}
+
 int main(int argc, char **) {
     failIrq = argc > 1;
     deviceHardwareBegin();
     CHECK(devicePowerWakeReady() == !failIrq);
     if (failIrq) {
+        CHECK(deviceStartupPower() == flint::hardware::PowerSample::invalid);
         CHECK(deviceHardwareNextWake() == UINT64_MAX);
         return 0;
     }
@@ -124,6 +187,7 @@ int main(int argc, char **) {
     CHECK(irq[0] && irq[1] && deviceHardwareNextWake() == 30);
     advance(30);
     CHECK(!deviceButtonsBusy());
+    safeStartTests();
     for (int id : {1, 2}) {
         const auto edge = [&](bool down) {
             pressed[id - 1] = down;

@@ -1,5 +1,6 @@
 #pragma once
 #include "esp_err.h"
+#include "hardware/safe_start.h"
 #include <ctime>
 #include <flint/core.h>
 #include <flint/sensors.h>
@@ -9,6 +10,7 @@ flint::sensors::Backend *deviceSensorBackend();
 void deviceHardwareWakeFromIsr();
 void deviceRequestTouchProbe();
 bool devicePowerWakeReady();
+flint::hardware::PowerSample deviceStartupPower();
 bool deviceButtonsBusy();
 void deviceSyncButtons();
 void deviceHardwareDiagnostics(flint::Values &values);

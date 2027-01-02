@@ -15,7 +15,8 @@ execute_process(COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/../../t
     --device flint_spark --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --quiet COMMAND_ERROR_IS_FATAL ANY)
 add_executable(display_tests display.cpp
     ../../src/modules/st7789/st7789.cpp
-    ../../src/modules/st7789/display.cpp)
+    ../../src/modules/st7789/display.cpp
+    ../../src/input/touch_state.cpp)
 target_include_directories(display_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated" idf ../../src ../../config)
 target_link_libraries(display_tests PRIVATE Flint::Platform)
 if(MSVC)
@@ -62,8 +63,12 @@ target_include_directories(disabled_device_adapters PRIVATE idf ../../src)
 target_link_libraries(disabled_device_adapters PRIVATE Flint::Platform)
 
 add_executable(peripherals_tests peripherals.cpp ../../src/hardware/i2c.cpp
+    ../../src/hardware/peripherals.cpp
     ../../src/modules/pcf85063/pcf85063.cpp ../../src/modules/qmi8658/qmi8658.cpp)
-target_include_directories(peripherals_tests PRIVATE peripherals_idf cst816_idf ../../src)
+target_include_directories(peripherals_tests PRIVATE rtc_idf peripherals_idf cst816_idf idf ../../src)
+target_compile_definitions(peripherals_tests PRIVATE FLINT_HAS_I2C=1 FLINT_HAS_RTC=1
+    FLINT_BATTERY_ENABLED=0 FLINT_RTC_ADDRESS=81)
+target_link_libraries(peripherals_tests PRIVATE Flint::Platform)
 target_compile_features(peripherals_tests PRIVATE cxx_std_20)
 add_test(NAME i2c_peripherals COMMAND peripherals_tests)
 

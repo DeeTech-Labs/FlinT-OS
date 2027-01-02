@@ -1,3 +1,6 @@
+#include "core/bridge.h"
+#include "freertos/task.h"
+#include "hardware/peripherals.h"
 #include "hardware/rtc_cycle.h"
 #include "modules/pcf85063/pcf85063.h"
 #include "modules/qmi8658/qmi8658.h"
@@ -85,6 +88,69 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t device, const uint
     std::copy_n(memory.data() + *reg, size, data);
     return ESP_OK;
 }
+namespace {
+void (*workerEntry)(void *);
+unsigned cycles;
+struct StopWorker {};
+} // namespace
+
+BaseType_t xTaskCreate(
+    void (*entry)(void *), const char *, unsigned, void *, unsigned, TaskHandle_t *handle) {
+    workerEntry = entry;
+    *handle = &cycles;
+    return pdPASS;
+}
+void vTaskDelay(TickType_t) {}
+unsigned uxTaskGetStackHighWaterMark(TaskHandle_t) {
+    return 0;
+}
+BaseType_t xTaskNotify(TaskHandle_t handle, uint32_t, int) {
+    CHECK(handle == &cycles);
+    return pdPASS;
+}
+BaseType_t xTaskNotifyFromISR(TaskHandle_t handle, uint32_t bits, int action, BaseType_t *woken) {
+    *woken = pdFALSE;
+    return xTaskNotify(handle, bits, action);
+}
+void coreWake(uint32_t reason) {
+    CHECK(reason == CoreWakeWork);
+}
+BaseType_t xTaskNotifyWait(uint32_t, uint32_t, uint32_t *reason, TickType_t) {
+    using flint::Error;
+    static uint64_t ticket{};
+    bool complete{};
+    uint64_t epoch{};
+    switch (++cycles) {
+    case 1:
+        CHECK(deviceRtcRequest(1700000000, ticket) == Error::ok && ticket != 0);
+        CHECK(deviceRtcResult(ticket, complete) == Error::ok && !complete);
+        CHECK(deviceRtcRequest(4102444799, ticket) == Error::invalid_state);
+        break;
+    case 2: {
+        CHECK(deviceRtcResult(ticket, complete) == Error::ok && complete);
+        CHECK(deviceRtcReadEpoch(epoch) == Error::ok && epoch >= 1700000000);
+        const auto old = ticket;
+        CHECK(deviceRtcRequest(4102444799, ticket) == Error::ok && ticket != old);
+        CHECK(deviceRtcResult(old, complete) == Error::stale_handle && !complete);
+        break;
+    }
+    case 3:
+        CHECK(deviceRtcResult(ticket, complete) == Error::ok && complete);
+        CHECK(deviceRtcReadEpoch(epoch) == Error::ok && epoch >= 4102444799);
+        failNextReadRegister = 0;
+        CHECK(deviceRtcRequest(1700000001, ticket) == Error::ok);
+        break;
+    case 4:
+        CHECK(deviceRtcResult(ticket, complete) == Error::io_error && complete);
+        CHECK(deviceRtcReadEpoch(epoch) == Error::source_unavailable);
+        throw StopWorker{};
+    default:
+        std::abort();
+    }
+    *reason = 1;
+    return pdTRUE;
+}
+
 int main() {
     using namespace flint::modules;
     deviceI2cWorkerHooks(serviceTouchMock, clockMock);
@@ -274,6 +340,22 @@ int main() {
         CHECK(!cache.publish(poll(), false) && !cache.read(at, epoch));
         CHECK(cache.beginWrite() && cache.publish(poll(&requested), true));
         CHECK(cache.read(at, epoch) && epoch == 1800000100);
+    }
+    // Run the actual worker against the same emulated PCF85063. Advance a request
+    // at each task wait, after the preceding result has been published.
+    using flint::Error;
+    uint64_t token{};
+    bool complete = true;
+    CHECK(deviceRtcResult(0, complete) == Error::stale_handle && !complete);
+    CHECK(deviceRtcRequest(1699999999, token) == Error::invalid_argument);
+    CHECK(deviceRtcRequest(4102444800, token) == Error::invalid_argument);
+    CHECK(deviceRtcRequest(1700000000, token) == Error::source_unavailable);
+    deviceHardwareBegin();
+    CHECK(workerEntry);
+    try {
+        workerEntry(nullptr);
+    } catch (const StopWorker &) {
+        CHECK(cycles == 4);
     }
     std::puts("RTC integrity, failed writes, IMU locking/raw data, shared I2C and RAII: passed");
 }

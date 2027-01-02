@@ -25,17 +25,19 @@ In **Apps**, hold a row for at least 0.6 seconds and lift your finger to see the
 
 For an installed app, tap **Remove package** and check the full ID. Choosing **Remove** deletes every app, watch face, service and saved data in that package. **Cancel** occupies the previous button's position. You can also press **PWR** to leave the confirmation. Factory apps have no removal button.
 
-Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6581725c3258f1d7e7bf40a288f9e6d94903ec14/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
 
-Install [Notes](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/NOTES.md) through Ignite Hub and open **Apps → Notes**. Save up to four local notes of 14 characters each. Removing the package deletes all four notes.
+Install [Notes](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6581725c3258f1d7e7bf40a288f9e6d94903ec14/docs/en/NOTES.md) through Ignite Hub and open **Apps → Notes**. Save up to four local notes of 14 characters each. Removing the package deletes all four notes.
 
 To compare times in different cities, install the separate
-[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/WORLD-CLOCK.md) package with Flare.
-Version 3 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6581725c3258f1d7e7bf40a288f9e6d94903ec14/docs/en/WORLD-CLOCK.md) package with Flare.
+Version 4 recognizes manually set time. Install it over version 2 or 3
+to keep your saved offsets. Version 4 requires grouped touch samples
+(`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
 Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
 **Save**. Store up to three offsets. Adjust them manually for daylight saving time.
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/6581725c3258f1d7e7bf40a288f9e6d94903ec14/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -62,22 +64,47 @@ If touch input is unavailable, use Flare over USB.
 
 In Flare, open **My watch → Watch settings → Time and time zone**. Set the UTC offset and
 click **Apply to watch** or turn on **Follow this computer’s time zone**. Click **Sync time**
-and wait for confirmation. Core may have accepted the time even if the RTC reports a failure.
+and wait for confirmation. If the RTC reports a failure, the new time may already be in effect. The last confirmed sync time is preserved.
 
 On Spark, open **Settings → Date & time**. Tap − or + to change the UTC
 offset in 15-minute steps. Tap a row to switch between 12 and
 24 hours, choose the date order or start the week on Monday or Sunday.
 The Date row shows an example. Last sync at the bottom shows the date
 of the last confirmed synchronization using the current UTC offset. A dash
-means no confirmed date is available. Swipe right to return to Settings.
+means no confirmed date is available.
+
+### Set the time manually
+
+In **Settings → Date & time**, check the UTC offset first. For example,
+choose UTC+03:00 for Moscow. Tap **Set manually** and enter the local date
+and time. Tap a field and adjust it with − or +. Setting the time resets
+the seconds to zero.
+
+If the clock is unset, the editor shows a **Draft** starting at midnight
+on January 1, 2026. Check every field before saving. Tap **Next** and review
+the date, time and UTC offset. Spark uses that offset to convert local time
+to UTC. Tap **Edit** to make changes. To confirm, wait for the confirmation
+screen to appear, then tap **Set time** with a separate touch.
+
+Spark saves the system time first, then writes it to the hardware clock (RTC).
+If you see **Save failed** or **Draft not saved**, the previous time is still
+in effect. Tap **Retry**. If you see **Time set** and **RTC unconfirmed**,
+the system is already using the new time. The RTC may have accepted the
+change even if the write returned an error or timed out. Check the time
+after restarting Spark. You may see the old time or `--:--` if the RTC
+provides no reliable reading. Set the time again if needed.
+
+Setting the time manually preserves the instant of the last confirmed
+Companion sync. The calendar date shown in **Last sync** depends on the
+current UTC offset. If you have never synced, the dash remains.
+
+### Language and display
+
+Swipe right to return to Settings.
 Tap **Language** to switch between English and Russian. Open **Display**
 to change the screen timeout, seconds or animations. “Paused by profile”
 means your power profile has temporarily paused animations. Your preference
 is saved.
-
-If the RTC fails to confirm the write, Last sync keeps the previous date.
-When Spark restarts without a valid RTC reading, the factory watch face
-shows `--:--`. Set the time in Flare.
 
 In **Settings → Display → Brightness**, switch Auto brightness off to set
 the manual level. With Auto brightness on, use − or + under **Without

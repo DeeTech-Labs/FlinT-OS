@@ -526,6 +526,8 @@ void displayBegin() {
 }
 
 void displayScene(flint::Core &core, const FlintRender::Scene &scene) {
+    if (core.brightnessRestorePending())
+        return;
     if (scene.width != Width || scene.height != Height) {
         displayRecovery("Unsupported canvas size");
         return;

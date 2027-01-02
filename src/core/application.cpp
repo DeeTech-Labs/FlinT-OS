@@ -150,7 +150,8 @@ void appSetup(bool trustReady) {
     };
     platform.present = [](const FlintRender::Scene &scene) {
 #if FLINT_DISPLAY_IDLE
-        if (!displayIdle.visible())
+        if (!displayIdle.visible() ||
+            displayIdle.waitForBrightness(*core, core->platform().monotonic()))
             return;
 #endif
         const auto start = esp_timer_get_time();
@@ -412,7 +413,8 @@ void appLoop() {
         displayIdle.doubleTap();
 #endif
     const bool render = displayIdle.render(dirty, core->platform().monotonic(),
-        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging());
+        core->screenTimeoutSeconds(), idleAvailable, busy, pairingVisible || core->alarmRinging(),
+        core.get());
     syncDisplayInput();
 #else
     const bool render = dirty;
@@ -424,6 +426,12 @@ void appLoop() {
         const auto error = core->scene(scene);
         counters.maxSceneUs =
             std::max(counters.maxSceneUs, uint64_t(esp_timer_get_time() - sceneStart));
+#if FLINT_DISPLAY_IDLE
+        if (displayIdle.waitForBrightness(*core, core->platform().monotonic())) {
+            syncDisplayInput();
+            return;
+        }
+#endif
         if (error == flint::Error::ok)
             displayScene(*core, scene);
 #if FLINT_HAS_DISPLAY

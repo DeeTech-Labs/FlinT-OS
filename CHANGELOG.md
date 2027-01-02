@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Hold a row in Apps and lift to see its details. User packages can be removed after confirming the full ID. Press PWR to return to the list without opening the highlighted app.
 - Start Spark in safe mode for one session by holding PWR through reset, then releasing and tapping it again at the bilingual prompt.
 - Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
 - Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v9.
@@ -93,6 +94,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Keep Recovery input from launching a hidden app on Spark. PWR requests a new frame. Pending button holds and releases are cancelled when Recovery appears.
+- Require a new tap after Spark finishes displaying the Launcher removal prompt. A failed display transfer or backlight activation cancels the prompt, including when Recovery appears.
 - Return Spark to sleep if the screen stays dark after all wake retries. A confirmed shutdown pauses automatic brightness sampling and restores double-tap wake. Visible Recovery screens stay on.
 - Restore the previous screen when saving a new launcher or Settings assignment fails. Avoid redundant display updates while the brightness editor is idle or waiting for a driver retry.
 - Keep an app's temporary brightness level when sound is toggled. Watch faces now show the saved mute setting even if the buzzer driver reports an error. A failed language change leaves the previous selection intact.

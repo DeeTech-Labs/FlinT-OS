@@ -6,6 +6,12 @@ The ST7789 driver (`src/modules/st7789/st7789.cpp`) uses ESP-IDF SPI Master. The
 
 The [Spark display](../hardware/spark.md) has rounded corners with a radius of about 43 pixels. The IgniteSDK renderer uses the entire 280×240 rectangle. At 40 MHz, transmitting the RGB565 pixels alone takes 26.88 ms for a full frame.
 
+## Confirming removal on Spark
+
+In the app list, press and hold an installed package, select “Remove package” and wait for “Remove package?”. Check the full ID, then tap **Remove**. Tapping the same spot twice cancels. PWR dismisses the prompt and consumes the whole click. If display output fails or a pairing code interrupts the prompt, reopen the package details.
+
+When `Core::frameAcknowledgementPending()` returns `true`, Spark transfers a full frame even if the new prompt looks identical to the previous one. The main task calls `Core::notifyFramePresented` after all SPI transfers succeed and the panel and backlight are enabled. A touch recorded before completion or in the same millisecond cannot confirm removal. If scene generation or display output fails, `Core::notifyFrameFailed` cancels the action. Displaying Recovery successfully does not acknowledge the prompt. The driver checks SPI and PWM results without reading the image back from the panel.
+
 ## Spark screen timeout
 
 [Timeout selection and wake](input-and-system-ui.md) work on USB power. The main task reads `Core::screenTimeoutSeconds()` from IgniteSDK. Build the firmware and factory packages with the same SDK revision supporting `screen_timeout_s`.
@@ -46,7 +52,9 @@ The Spark board profile assigns active-low PWR to GPIO40. After 30 ms debounce, 
 
 If the panel is still dark after the last wake retry, the owner tries to shut it down once. It waits for alerts to clear and requires a working wake source. A visible Recovery screen stays on. A confirmed shutdown pauses automatic brightness sampling and re-enables double tap. If the shutdown fails, sampling continues and PWR can start another wake without a loop of automatic retries.
 
-If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
+While Recovery is visible, Spark blocks touch and BOOT input to the hidden app. PWR requests a fresh frame without sending a key press to the app. Entering Recovery cancels pending button holds and releases, even if the normal screen returns before the user releases the button. Input and the normal dimming timeout resume after the first successful app frame.
+
+If an app receives a PWR or BOOT press while the screen is dimmed, it receives the matching release even during a backlight repaint. Changing apps or opening Recovery cancels the pending key sequence. Of the two buttons, only PWR wakes a dark screen. Neither button sends a press, hold or release to the app for a gesture started while the panel was off.
 
 After successful panel shutdown the hardware worker checks once for a held finger. It waits for a CST816 interrupt while idle and samples a short contact at intervals of at least 16 ms. After rejecting movement or a long hold it waits for a release interrupt. The gap between taps requires no timer.
 

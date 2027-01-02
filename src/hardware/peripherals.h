@@ -13,6 +13,7 @@ bool devicePowerWakeReady();
 flint::hardware::PowerSample deviceStartupPower();
 bool deviceButtonsBusy();
 void deviceSyncButtons();
+void deviceCancelButtons();
 void deviceHardwareDiagnostics(flint::Values &values);
 flint::Error devicePowerStatus(std::string_view key, flint::AppReply &reply);
 bool deviceBackgroundLowEnergy();

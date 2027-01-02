@@ -17,6 +17,10 @@ public:
         down_ = raw;
         readAt_ = UINT64_MAX;
     }
+    void cancelDelivery() {
+        delivered_ = false;
+        holdAt_ = retryAt_ = UINT64_MAX;
+    }
     bool busy() const {
         return down_ || readAt_ != UINT64_MAX || retryAt_ != UINT64_MAX;
     }
@@ -30,10 +34,8 @@ public:
         return std::min(readAt_, std::min(holdAt_, retryAt_));
     }
     void maintain(bool raw, int id, uint64_t generation, uint64_t at, Post post, void *context) {
-        if (generation_ != generation) {
-            delivered_ = false;
-            holdAt_ = retryAt_ = UINT64_MAX;
-        }
+        if (generation_ != generation)
+            cancelDelivery();
         if (at >= readAt_) {
             readAt_ = UINT64_MAX;
             if (raw != down_) {

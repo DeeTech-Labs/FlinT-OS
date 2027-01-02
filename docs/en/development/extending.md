@@ -29,7 +29,7 @@ retain identity. Worker combines system/foreground/service demand, waits IRQ/dea
 touch priority, splits init/recovery into states and sleeps/shuts down unused sources.
 Recovery increments generation; cache reads do not change timestamps. Flash may delay workers:
 record gaps/jitter/missed deadlines, not hard realtime claims.
-[System policies](../hardware/sensor-service.md), [Broker contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/beadae28980e9d7193ca013b2136dfe710da72f0/docs/en/SENSORS.md).
+[System policies](../hardware/sensor-service.md), [Broker contract](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/26ede2bbd2e5272c540ade481097db69f84d67f4/docs/en/SENSORS.md).
 
 ## System consumers and validation
 
@@ -37,7 +37,7 @@ core/application.cpp adapts Platform callbacks. System consumers use Broker dema
 polling/authorization subsystem. Background admission uses live internal heap/largest block/
 reserves and model policy; PSRAM does not replace internal/DMA RAM. Low voltage uses cached
 fresh voltage, not SOC/charging. Services cannot implicitly render/wake displays.
-[SDK scheduler](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/beadae28980e9d7193ca013b2136dfe710da72f0/docs/en/PLATFORM-GUIDE.md).
+[SDK scheduler](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/26ede2bbd2e5272c540ade481097db69f84d67f4/docs/en/PLATFORM-GUIDE.md).
 
 Run tooling, relevant host timeout/calibration/saturation/recovery tests, SDK broker/core
 tests and ESP32-S3 builds with/without the module. Inspect generated device.cmake exclusion.

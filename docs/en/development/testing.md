@@ -42,6 +42,50 @@ A share of 10% or less triggers a warning. This metric describes the image
 contents. Actual available capacity depends on LittleFS block allocation and
 metadata. The tool does not mount the filesystem.
 
+## Spark IMU orientation
+
+Use the pinned SDK in `platform/` and pySerial. Close other clients of the port and
+stop other IMU measurements. Specify the Spark port and a new file. The second
+command rechecks the saved data offline.
+
+```sh
+python tools/check_imu_poses.py capture --port /dev/ttyACM0 --output temp/imu.json
+python tools/check_imu_poses.py analyze temp/imu.json
+```
+
+Look at the screen with its text upright. Mark the top before the screen turns off.
+For each prompt, point the named side **toward the ceiling**, support the board
+without pressing any buttons and press Enter. Keep it still until the next
+prompt or result.
+
+| Step | Facing up | Screen axis |
+|---|---|---|
+| 1 | RIGHT edge | +X |
+| 2 | LEFT edge | −X |
+| 3 | TOP edge | +Y |
+| 4 | BOTTOM edge | −Y |
+| 5 | SCREEN | +Z |
+| 6 | BACK | −Z |
+
+Each pose uses a separate session and a five-second lease for ten reads. The tool
+stops the lease and closes the session before the next prompt. Restart from the
+first pose after an error. The JSON contains the build identity and raw snapshots.
+Both commands check all six poses. In `screen_from_sensor`, an entry of
+`"X": "-Y"` means screen X equals the negative of sensor Y.
+
+`consecutive_ms` and its median use device timestamps for consecutive IDs within
+each pose. At least six such pairs are required. `skipped` counts gaps in the ID
+sequence. These intervals measure sample publication. Companion allows one pull
+every 200 ms. Hardware ODR cannot be inferred from these readings.
+
+Units come from the SDK contract. The tool requires fresh samples under 200 ms old,
+acceleration of 0.90–1.10 g (g = 9.80665 m/s²) and angular speed up to 0.12 rad/s.
+Pose checks limit deviation from the mean, transverse mean acceleration and the
+magnitude of the sum of opposite means to 0.05, 0.15 and 0.12 g respectively.
+The tool checks three distinct axes and a right-handed frame. Consistently
+mislabelled edges or movement between samples may escape detection. Repeat with
+independently checked labels before using the result. Device settings stay intact.
+
 ## Testing 100 USB Companion sessions
 
 Close Flare and serial monitors. Specify the Spark port and a new JSON path.

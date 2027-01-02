@@ -1,9 +1,88 @@
 #include "ble/ble_link.h"
-#include "ble/link_snapshot.h"
+#include "ble/link_recovery.h"
 #include <cstdio>
 #include <cstdlib>
+#include <source_location>
+
+static void checkRecovery() {
+    using Recovery = flint::ble::LinkRecovery;
+    using enum Recovery::Action;
+    Recovery recovery;
+    flint::ble::LinkSnapshot link{
+        .state = "connected", .desired = true, .initialized = true, .hasHandle = true};
+    const auto check = [](bool result, std::source_location at = std::source_location::current()) {
+        if (!result) {
+            std::fprintf(stderr, "BLE recovery failed at line %u\n", unsigned(at.line()));
+            std::exit(1);
+        }
+    };
+
+    // Disable with an outstanding reply. GAP disconnects before USB cancels the stop.
+    link.desired = false;
+    link.hasHandle = false;
+    check(!recovery.beginAdvertising(link.desired, false));
+    check(recovery.reconcile(link) == none);
+    link.desired = true;
+    check(recovery.deferred());
+    check(recovery.reconcile(link) == queueAdvertising);
+    check(!recovery.deferred());
+    check(recovery.reconcile(link) == none);
+    check(recovery.takeQueued());
+    check(recovery.beginAdvertising(link.desired, false));
+    check(!recovery.takeQueued());
+    link.state = "advertising";
+    check(link.status() == flint::BleLinkState::advertising);
+    check(recovery.reconcile(link) == none);
+    link.state = "advertising_start_failed";
+    check(recovery.reconcile(link) == none); // No retry loop on a real failure.
+
+    // A later off request, reset, normal GAP restart or connection can supersede the event.
+    check(!recovery.beginAdvertising(false, false));
+    check(recovery.reconcile(link) == queueAdvertising);
+    link.desired = false;
+    check(recovery.takeQueued());
+    check(!recovery.beginAdvertising(link.desired, false));
+    check(recovery.reconcile(link) == none);
+    link.desired = true;
+    link.hostReset = true;
+    check(recovery.reconcile(link) == none);
+    recovery.cancel();
+    link.hostReset = false;
+    check(recovery.reconcile(link) == none);
+    check(!recovery.beginAdvertising(false, false));
+    link.hasHandle = true;
+    check(recovery.reconcile(link) == none);
+    link.hasHandle = false;
+    check(recovery.reconcile(link) == queueAdvertising);
+    check(recovery.beginAdvertising(true, false));
+    check(!recovery.takeQueued());
+    check(!recovery.beginAdvertising(true, true));
+    check(recovery.reconcile(link) == none);
+
+    check(!recovery.beginAdvertising(false, false));
+    check(recovery.reconcile(link) == queueAdvertising);
+    recovery.cancel(); // A stack transition or reset invalidates an already queued event.
+    check(!recovery.takeQueued());
+    check(recovery.reconcile(link) == none);
+
+    // Completed start failures can have either a numeric error or just a diagnostic name.
+    for (auto state : {"memory_failed", "worker_failed", "queue_failed", "nvs_failed",
+             "initialization_failed", "gatt_failed"}) {
+        link = {.state = state, .desired = true};
+        link.lifecycleFailed = link.state == "memory_failed" || link.state == "worker_failed";
+        check(recovery.reconcile(link) == none);
+        link.desired = false;
+        check(recovery.reconcile(link) == clearStartFailure);
+    }
+    for (auto state : {"stop_failed", "worker_failed", "deinitialization_failed"}) {
+        link = {.state = state, .initialized = true, .lifecycleFailed = true};
+        check(recovery.reconcile(link) == none);
+        check(link.status() == flint::BleLinkState::error);
+    }
+}
 
 int main() {
+    checkRecovery();
     using enum flint::BleLinkState;
     flint::Platform platform;
     platform.ble_link_state = bleLinkSnapshot;

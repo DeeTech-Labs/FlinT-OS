@@ -1,5 +1,5 @@
 #include "ble/ble_link.h"
-#include "ble/link_snapshot.h"
+#include "ble/link_recovery.h"
 #include "ble/peer_address.h"
 #include "sdkconfig.h"
 #if CONFIG_BT_NIMBLE_ENABLED
@@ -52,6 +52,8 @@ struct Request {
 };
 std::atomic<const char *> state{"disabled"};
 std::atomic<bool> hostReset{false};
+flint::ble::LinkRecovery recovery;
+ble_npl_event resumeAdvertising{};
 std::atomic<bool> desired{false}, initialized{false}, workerBusy{false}, stopping{false};
 std::atomic<TaskHandle_t> workerHandle{nullptr};
 std::atomic<int> lifecycleError{0};
@@ -107,6 +109,7 @@ int gapEvent(ble_gap_event *event, void *) {
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
             ++generation;
+            recovery.cancel();
             connection = event->connect.conn_handle;
             state = "connected";
             parser.reset();
@@ -190,7 +193,7 @@ int gapEvent(ble_gap_event *event, void *) {
     return 0;
 }
 void advertise() {
-    if (stopping || !desired) {
+    if (!recovery.beginAdvertising(desired.load(), stopping.load())) {
         coreWake(CoreWakeBle);
         return;
     }
@@ -307,8 +310,8 @@ void hostTask(void *) {
     vTaskSuspend(nullptr);
 }
 } // namespace
-flint::BleLinkState bleLinkSnapshot() {
-    const flint::ble::LinkSnapshot snapshot{
+static flint::ble::LinkSnapshot linkFacts() {
+    return {
         // synced() publishes its new state before lifting the reset guard.
         .hostReset = hostReset.load(),
         .state = state.load(),
@@ -318,7 +321,9 @@ flint::BleLinkState bleLinkSnapshot() {
         .lifecycleFailed = lifecycleError.load() != 0,
         .hasHandle = connection.load() != BLE_HS_CONN_HANDLE_NONE,
     };
-    return snapshot.status();
+}
+flint::BleLinkState bleLinkSnapshot() {
+    return linkFacts().status();
 }
 const char *bleLinkState() {
     return state.load();
@@ -386,6 +391,7 @@ static void startStack() {
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.reset_cb = [](int) {
         // Invalidate the displayed link until re-sync even if GAP did not report disconnect.
+        recovery.cancel();
         hostReset = true;
         coreWake(CoreWakeBle);
     };
@@ -394,6 +400,14 @@ static void startStack() {
     // Without callbacks it receives ENOTSUP instead of ENOENT and aborts pairing.
     ble_store_config_init();
 
+    // Run the retry on the same host queue as GAP events and address selection.
+    ble_npl_event_init(
+        &resumeAdvertising,
+        [](ble_npl_event *) {
+            if (recovery.takeQueued() && !hostReset && connection == BLE_HS_CONN_HANDLE_NONE)
+                advertise();
+        },
+        nullptr);
     state = "host_starting";
     nimble_port_freertos_init(hostTask);
 }
@@ -408,6 +422,7 @@ void lifecycleTask(void *argument) {
         if (!lifecycleError) {
             ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             nimble_port_freertos_deinit();
+            ble_npl_event_deinit(&resumeAdvertising);
             lifecycleError = nimble_port_deinit();
             if (!lifecycleError) {
                 initialized = false;
@@ -437,6 +452,7 @@ void startTransition(bool enabled) {
     workerBusy = true;
     state = enabled ? "starting" : "stopping";
     stopping = !enabled;
+    recovery.cancel();
     lifecycleError = 0;
     if (xTaskCreate(lifecycleTask, "ble_policy", 4096,
             enabled ? reinterpret_cast<void *>(1) : nullptr, tskIDLE_PRIORITY + 1,
@@ -547,6 +563,17 @@ bool bleLinkPairingCommand(const char *payload, char *json, size_t capacity) {
 void bleLinkMaintain() {
     if (workerBusy)
         return;
+    if (!transitionAttempted && (!desired || recovery.deferred())) {
+        using Action = flint::ble::LinkRecovery::Action;
+        const auto action = recovery.reconcile(linkFacts());
+        if (action == Action::clearStartFailure) {
+            lifecycleError = 0;
+            state = "disabled";
+            transitionAttempted = true;
+        } else if (action == Action::queueAdvertising) {
+            ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &resumeAdvertising);
+        }
+    }
     if (!transitionAttempted && desired != initialized) {
         if (!desired && connection != BLE_HS_CONN_HANDLE_NONE && (!response.empty() || inFlight) &&
             uint64_t(esp_timer_get_time() / 1000) < shutdownAfter) {

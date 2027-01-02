@@ -18,6 +18,8 @@ At the start of a fade the adapter reads the current motion preference from `Cor
 
 An active touch or held button postpones shutdown. Clock updates and USB/BLE traffic do not extend the interval. Core schedules the next wake at the countdown deadline even when the panel is off. A pairing prompt, alarm or countdown alert wakes the screen and keeps it on until dismissed or timed out, even with sound muted. Automatic blanking is inhibited during recovery and if Core startup or button interrupt setup fails.
 
+On startup Spark transfers a complete frame with the backlight off. Core reads the stored profile and brightness. The driver applies the first resolved level directly, avoiding a full-brightness flash. If storage is unavailable, the recovery screen can still light up independently.
+
 At 100% brightness, GPIO15 stays high and the LEDC timer is paused. At 0% it stays low. Levels from 1% to 99% use 5 kHz PWM with a 1024-tick period. The backlight and buzzer use separate timers and channels.
 
 The adapter stops PWM with the output low and pauses its timer. It then sends the [ST7789V2 DISPOFF command](https://www.buydisplay.com/download/ic/ST7789V2.pdf#page=196) and invalidates the previous scene. Board power remains latched. The MCU continues running Core, USB and BLE. Both normal rendering and synchronous `Platform::present` skip frames. The adapter remembers brightness requests until wake.

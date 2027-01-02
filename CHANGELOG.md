@@ -9,6 +9,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ## [Unreleased]
 
 ### Added
+- Select Balanced, Performance, Economy, Watch only or Night on Spark or in Flare. Brightness limits, background service pauses and reduced motion follow the selected profile. Watch only has a local exit through Quick settings.
 - Observe Spark over USB for 72 hours with a timestamped memory report, session checks and detection of USB disconnects and sampling gaps, including Linux host suspend. A separate one-minute mode checks the setup. See [endurance testing](docs/en/development/testing.md).
 - Check both OTA slots against the built firmware in CI. Report remaining bytes and percentages, warn at 10% headroom and reject oversized images. Report fully erased blocks in the LittleFS factory image separately.
 - Check 100 Spark USB Companion sessions with explicit close acknowledgments, firmware identity checks and a JSON report of timings and available counters. See [USB session testing](docs/en/development/testing.md).
@@ -78,6 +79,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 
 ### Fixed
+- Keep the Spark backlight off through panel setup until Core supplies the saved brightness and profile limit. Allow the recovery screen to light up if startup fails.
 - Preserve SDK link examples inside block quotes and lists during documentation checks and updates. The host checker and tooling tests now use CommonMark. Install their dependency with `python3 -m pip install -r tools/requirements-docs.txt`.
 - Keep literal links and line endings in Markdown code fences intact when synchronizing SDK links. The checker ignores example links, headings and HTML anchors in backtick and tilde fences.
 - Open the Events guides and other SDK documentation at the pinned revision on GitHub. Check the destinations and anchors locally even when the submodule is initialized.

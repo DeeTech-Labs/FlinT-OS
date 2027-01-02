@@ -21,15 +21,15 @@ over a trusted USB connection. See the Flare guide for the full steps.
 
 ## Apps, access and services
 
-Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/95a3d99e0629cfec7f00bfadfb7bf3f8a9a7687e/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/828654eacd6fb760461907e11142203ca772e22f/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
 
 To compare times in different cities, install the separate
-[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/95a3d99e0629cfec7f00bfadfb7bf3f8a9a7687e/docs/en/WORLD-CLOCK.md) package with Flare.
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/828654eacd6fb760461907e11142203ca772e22f/docs/en/WORLD-CLOCK.md) package with Flare.
 Version 2 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
 Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
 **Save**. Store up to three offsets. Adjust them manually for daylight saving time.
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/95a3d99e0629cfec7f00bfadfb7bf3f8a9a7687e/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/828654eacd6fb760461907e11142203ca772e22f/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -72,6 +72,17 @@ is saved.
 If the RTC fails to confirm the write, Last sync keeps the previous date.
 When Spark restarts without a valid RTC reading, the factory watch face
 shows `--:--`. Set the time in Flare.
+
+In **Settings → Display → Brightness**, tap − or +. On release the saved
+manual level changes by five percentage points within the 5–100% range.
+Current shows the level confirmed by the driver. For example, if you save
+80%, Economy limits the display to 40%. A dash means the driver has
+not confirmed the level.
+
+Auto brightness requires an ambient light sensor. While the screen is off,
+the watch pauses readings for automatic brightness. On wake it waits up to
+one second for a fresh sample before using the fallback level. Diagnostics
+and apps can request readings independently. Swipe right to return to Display.
 
 The stock watch face and its preview use your time and date formats.
 Changing the format through Companion updates an open Events list or editor

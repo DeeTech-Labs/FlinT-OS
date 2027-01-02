@@ -11,7 +11,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 ### Added
 - Start Spark in safe mode for one session by holding PWR through reset, then releasing and tapping it again at the bilingual prompt.
 - Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
-- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v8.
+- Swipe left below the brightness slider in Spark quick settings to use the screen as a flashlight or see live Bluetooth status, including advertising, connections and radio errors. Flash the matching factory image for `system.status` v9.
 - Install World Clock separately to compare local time with up to three UTC offsets. The app follows time and format changes without reopening.
 - Unlock touch input on Spark with PWR or a two-second hold and release. When the display is off, a double tap or the first PWR press wakes it with the guard still active.
 - Wake the Spark screen with two short taps in the same spot. The watch consumes the wake gesture before resuming app input. PWR also wakes the screen.
@@ -25,7 +25,7 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
-- Use **Display**, **Date & time** and **Power** in Settings on Spark. Bluetooth and Language are available in the main list. Update the firmware and factory image together for `system.settings` v10.
+- Use **Display**, **Date & time** and **Power** in Settings on Spark. Bluetooth and Language are available in the main list. Open **Display → Brightness** to compare the saved level with the level confirmed by the driver. Update the firmware and factory image together for `system.settings` v11 and `system.status` v9.
 - Pause Spark’s automatic brightness sampling while the panel is off. Apps and diagnostics retain their own sampling schedules.
 - Countdown now updates individual time fields to reduce Lua memory pressure while the timer runs. Flash the matching factory image to install `system.timer` v2.
 - Swipe down from the watch face to turn Economy on or return to Balanced. Watch only has separate Exit and Economy buttons. Changes to time and date formats from Companion now update open Events screens and preserve unsaved edits.

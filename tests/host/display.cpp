@@ -11,6 +11,7 @@
 #include <array>
 #include <chrono>
 #include <climits>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <flint/sensor_simulation.h>
@@ -42,6 +43,7 @@ struct Fake {
         deviceRemovals{};
     int command{}, x0{}, x1{}, y0{}, y1{}, x{}, y{};
     size_t pixelBytes{}, pixelWrites{};
+    const void *stripe{};
     spi_bus_config_t busConfig{};
     spi_device_interface_config_t deviceConfig{};
     std::vector<Transfer> transfers;
@@ -2401,6 +2403,14 @@ esp_err_t spi_device_transmit(spi_device_handle_t, spi_transaction_t *transactio
         }
     } else if (s.command == 0x2c) {
         CHECK(size % 2 == 0);
+        // Small transfers use inline TX data. Every larger stripe, including
+        // boot and recovery, must reuse one word-aligned staging address.
+        if (size > sizeof(transaction->tx_data)) {
+            CHECK(reinterpret_cast<std::uintptr_t>(bytes) % 4 == 0);
+            if (!s.stripe)
+                s.stripe = bytes;
+            CHECK(bytes == s.stripe);
+        }
         ++s.pixelWrites;
         s.pixelBytes += size;
         for (size_t i = 0; i < size; i += 2) {

@@ -25,15 +25,17 @@ In **Apps**, hold a row for at least 0.6 seconds and lift your finger to see the
 
 For an installed app, tap **Remove package** and check the full ID. Choosing **Remove** deletes every app, watch face, service and saved data in that package. **Cancel** occupies the previous button's position. You can also press **PWR** to leave the confirmation. Factory apps have no removal button.
 
-Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+Install [Device Info](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/DEVICE-INFO.md) in Ignite Hub to view the model, screen size, build ID and power profile. The build ID identifies the firmware image. A profile or language change refreshes the open app without polling. If the firmware lacks grouped touch samples or preference notifications, update the watch and reconnect before installing.
+
+Install [Notes](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/NOTES.md) through Ignite Hub and open **Apps → Notes**. Save up to four local notes of 14 characters each. Removing the package deletes all four notes.
 
 To compare times in different cities, install the separate
-[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/WORLD-CLOCK.md) package with Flare.
-Version 2 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
+[World Clock](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/WORLD-CLOCK.md) package with Flare.
+Version 3 requires grouped touch samples (`CapTouchBounds`). If Ignite Hub reports that the watch lacks this capability, update the Spark firmware and reconnect before retrying.
 Open **Apps → World Clock**, tap **+ Add**, set the UTC offset and tap
 **Save**. Store up to three offsets. Adjust them manually for daylight saving time.
 
-Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/df82c33e7450f0fc5aa6626ea613ef7315279c59/docs/en/SYSTEM-CALENDAR.md).
+Open **Apps → Events** and tap a date, then **+ Add event**. Set the time, tap the title to type up to eight characters, then tap **Done → Save**. The watch stores up to 16 events, with up to three per date. Events stay on the watch and have no alerts. Use **Alarms** for reminders. [View the Events screens](https://github.com/DeeTech-Labs/Flint-IgniteSDK/blob/10d34084e2ac835bdfe6d9d1fa44fc429faaed48/docs/en/SYSTEM-CALENDAR.md).
 
 In **Ignite Hub → Installed applications**, click **Install Ignite**, select the `.ignit`
 file and wait for confirmation. On the package card, use **Open** followed by the component
@@ -77,8 +79,11 @@ If the RTC fails to confirm the write, Last sync keeps the previous date.
 When Spark restarts without a valid RTC reading, the factory watch face
 shows `--:--`. Set the time in Flare.
 
-In **Settings → Display → Brightness**, tap − or +. On release the saved
-manual level changes by five percentage points within the 5–100% range.
+In **Settings → Display → Brightness**, switch Auto brightness off to set
+the manual level. With Auto brightness on, use − or + under **Without
+sensor data** to set the fallback level (50% by default). The watch saves
+these two levels separately. Each tap changes the selected level by five
+percentage points within the 5–100% range.
 Current shows the level confirmed by the driver. For example, if you save
 80%, Economy limits the display to 40%. A dash means the driver has
 not confirmed the level.

@@ -8,7 +8,11 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 
 ## [Unreleased]
 
+The first 0.4.0 preview uses IgniteSDK `10d3408`. It keeps OS API 1 and Companion protocol 1.
+
 ### Added
+- Install Notes through Ignite Hub to keep up to four short notes on Spark. The firmware now supports the bounded UTF-8 cursor for apps that request it.
+- Set a separate fallback level for automatic brightness in Settings → Display → Brightness. Update the Spark firmware and factory packages together.
 - Hold a row in Apps and lift to see its details. User packages can be removed after confirming the full ID. Press PWR to return to the list without opening the highlighted app.
 - Start Spark in safe mode for one session by holding PWR through reset, then releasing and tapping it again at the bilingual prompt.
 - Install Device Info through Ignite Hub to see the Spark model, screen size, build ID and active power profile. The app updates on language and power changes without polling.
@@ -26,6 +30,8 @@ for firmware (`FLINT_OS_VERSION_*` / git tags).
 - Start a system countdown on Spark, leave the app and get a visible alert at the deadline even with sound muted. Pause, repeat or stop it from the watch. The countdown lasts until Core restarts.
 
 ### Changed
+- Place Spark’s 3,360-byte display buffer in zero-initialized internal RAM to save firmware space. Startup, rendering and Recovery share the same DMA buffer.
+- Let idle declarative watch faces skip hidden redraws and reduce wake-ups in the Events month view. Shared glyph masks reduce firmware size while preserving font metrics and pixels.
 - Use **Display**, **Date & time** and **Power** in Settings on Spark. Bluetooth and Language are available in the main list. Open **Display → Brightness** to compare the saved level with the level confirmed by the driver. Update the firmware and factory image together for `system.settings` v11 and `system.status` v9.
 - Pause Spark’s automatic brightness sampling while the panel is off. Apps and diagnostics retain their own sampling schedules.
 - Countdown now updates individual time fields to reduce Lua memory pressure while the timer runs. Flash the matching factory image to install `system.timer` v2.
